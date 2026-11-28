@@ -5,31 +5,22 @@
 
 当前版本：**0.9.28**
 
-![首页：上屏预览 + 下屏推荐流](docs/screenshots/home.png)
+每张图为上下屏对照：上方是 1024×768 上屏，下方是 1024×768 下屏。
 
-> 上图为 1024×1536 的完整逻辑画布：上半是 1024×768 的上屏，下半是 1024×768 的下屏。
+| **首页 · 推荐流** | **播放控制台 · 控制与评论** |
+|:---:|:---:|
+| [![首页](docs/screenshots/home.png)](docs/screenshots/home.png) | [![播放控制台](docs/screenshots/player.png)](docs/screenshots/player.png) |
+| 上屏焦点视频预览；下屏六个一级 tab、三列卡片与焦点环 | 上屏视频画面；下屏播放控制、清晰度/倍速、简介与评论 |
 
----
+| **搜索 · 四栏结果** | **关注动态 · 左时间线 / 右评论** |
+|:---:|:---:|
+| [![搜索](docs/screenshots/search.png)](docs/screenshots/search.png) | [![动态](docs/screenshots/dynamic.png)](docs/screenshots/dynamic.png) |
+| 视频 / UP主 / 番剧影视 / 直播，L1/R1 切换 | 视频、图文与转发动态嵌套；右侧对应评论区与楼中楼 |
 
-## 截图
-
-### 首页：上屏预览 + 下屏推荐流
-![首页](docs/screenshots/home.png)
-
-### 播放控制台：上屏简介 / 下屏控制与评论
-![播放控制台](docs/screenshots/player.png)
-
-### 关注动态：左时间线 / 右评论
-![动态](docs/screenshots/dynamic.png)
-
-### 搜索四栏：视频 / UP主 / 番剧影视 / 直播
-![搜索](docs/screenshots/search.png)
-
-### 直播：上屏画面 / 下屏两栏弹幕
-![直播](docs/screenshots/live.png)
-
-### 设置：账号 / 直播清晰度 / 性能角标
-![设置](docs/screenshots/settings.png)
+| **直播 · 上屏画面 / 下屏弹幕** | **设置 · 账号 / 直播清晰度 / 性能角标** |
+|:---:|:---:|
+| [![直播](docs/screenshots/live.png)](docs/screenshots/live.png) | [![设置](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+| 直播间实时画面；下屏两栏弹幕、LIVE 信息与性能角标 | 扫码登录、头像/关注/粉丝/获赞、直播默认清晰度与角标开关 |
 
 ## 功能特性
 
