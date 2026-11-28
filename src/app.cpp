@@ -1117,7 +1117,7 @@ std::vector<SettingRow> settingRows(App& app) {
       {"弹幕区域", area, false},
       {"播放器内核", "内置 libmpv（rkmpp 零拷贝）", false},
       {"封面缓存", "1800 张 / 120 MB", false},
-      {"关于 BiliRGDSPlus", "0.9.29 · 双屏版", false},
+      {"关于 BiliRGDSPlus", "0.9.30 · 双屏版", false},
   };
 }
 
