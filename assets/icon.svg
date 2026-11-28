@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="BiliRGSDPlus 双屏小电视图标">
+  <title>BiliRGSDPlus</title>
+  <desc>B 站红 3D 小电视，双屏等距内嵌，上屏白色播放三角。</desc>
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#FFB3CA"/>
+      <stop offset="0.28" stop-color="#FF8DAF"/>
+      <stop offset="0.62" stop-color="#FB7299"/>
+      <stop offset="0.86" stop-color="#F0568A"/>
+      <stop offset="1" stop-color="#D83D70"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#262631"/>
+      <stop offset="0.45" stop-color="#15151D"/>
+      <stop offset="1" stop-color="#08080C"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#FFB0C8"/>
+      <stop offset="0.32" stop-color="#FC7FA4"/>
+      <stop offset="0.7" stop-color="#F45F8F"/>
+      <stop offset="1" stop-color="#D3376B"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.62" stop-color="#FFF7FA"/>
+      <stop offset="1" stop-color="#FFE3EC"/>
+    </linearGradient>
+    <linearGradient id="whiteBezel" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.55" stop-color="#FFEFF4"/>
+      <stop offset="1" stop-color="#F6C7D7"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.48"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="frameShine" x1="0" y1="0" x2="0.65" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.52" r="0.5">
+      <stop offset="0" stop-color="#FF5B91" stop-opacity="0.42"/>
+      <stop offset="0.55" stop-color="#FF5B91" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#FF5B91" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="frameShadow" x="-35%" y="-35%" width="170%" height="180%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000000" flood-opacity="0.50"/>
+    </filter>
+    <filter id="screenShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="antShadow" x="-40%" y="-40%" width="180%" height="190%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="triShadow" x="-40%" y="-40%" width="180%" height="190%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#8E2446" flood-opacity="0.45"/>
+    </filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="glowSmall" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <clipPath id="frameClip"><rect x="48" y="100" width="416" height="368" rx="56"/></clipPath>
+    <clipPath id="topClip"><rect x="102" y="154" width="308" height="108" rx="14"/></clipPath>
+    <clipPath id="botClip"><rect x="102" y="306" width="308" height="108" rx="14"/></clipPath>
+  </defs>
+
+  <!-- 粉色环境光 -->
+  <ellipse cx="256" cy="290" rx="214" ry="190" fill="url(#halo)" filter="url(#soft)" opacity="0.55"/>
+
+  <!-- 天线：阴影 + 渐变 + 高光 -->
+  <g filter="url(#antShadow)" stroke-linecap="round" fill="none">
+    <path d="M176 108 L136 44" stroke="url(#frame)" stroke-width="22"/>
+    <path d="M336 108 L376 44" stroke="url(#frame)" stroke-width="22"/>
+    <path d="M174 100 L140 49" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="6"/>
+    <path d="M338 100 L372 49" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="6"/>
+  </g>
+
+  <!-- 电视外框：暗底 + 内层渐变，做出厚边倒角 -->
+  <rect x="48" y="100" width="416" height="368" rx="56" fill="#B42E58" filter="url(#frameShadow)"/>
+  <rect x="53" y="105" width="406" height="358" rx="53" fill="url(#frame)"/>
+  <rect x="53" y="105" width="406" height="358" rx="53" fill="none" stroke="#FFD2E0" stroke-opacity="0.45" stroke-width="3"/>
+  <rect x="48" y="100" width="416" height="368" rx="56" fill="none" stroke="#8F1F40" stroke-opacity="0.55" stroke-width="3"/>
+  <g clip-path="url(#frameClip)">
+    <!-- 外框顶部高光 / 底部暗边，制造厚边 3D 管状感 -->
+    <path d="M80 154 C84 128 104 112 130 112 L382 112 C408 112 428 128 432 154" fill="none" stroke="#FFFFFF" stroke-opacity="0.48" stroke-width="9" stroke-linecap="round" filter="url(#glowSmall)"/>
+    <path d="M80 154 C84 128 104 112 130 112 L382 112 C408 112 428 128 432 154" fill="none" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="3" stroke-linecap="round"/>
+    <path d="M74 414 C78 442 100 458 128 458 L384 458 C412 458 434 442 438 414" fill="none" stroke="#7C1B3D" stroke-opacity="0.48" stroke-width="10" stroke-linecap="round" filter="url(#glowSmall)"/>
+    <ellipse cx="132" cy="140" rx="64" ry="22" transform="rotate(-28 132 140)" fill="#FFFFFF" opacity="0.14" filter="url(#glowSmall)"/>
+  </g>
+
+  <!-- 深色内屏底 -->
+  <rect x="66" y="118" width="380" height="332" rx="44" fill="url(#bezel)"/>
+  <rect x="66" y="118" width="380" height="332" rx="44" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+  <rect x="72" y="124" width="368" height="320" rx="38" fill="none" stroke="#000000" stroke-opacity="0.65" stroke-width="5"/>
+
+  <!-- 上屏：红色面板 + 白色描边 + 斜向高光 -->
+  <g filter="url(#screenShadow)">
+    <rect x="96" y="148" width="320" height="120" rx="18" fill="url(#screen)" stroke="url(#whiteBezel)" stroke-width="13"/>
+    <g clip-path="url(#topClip)">
+      <path d="M96 148 L416 148 L416 190 L96 250 Z" fill="url(#gloss)"/>
+      <rect x="102" y="154" width="308" height="16" rx="8" fill="#FFFFFF" opacity="0.18"/>
+      <rect x="104" y="156" width="304" height="104" rx="14" fill="none" stroke="#A82E53" stroke-opacity="0.30" stroke-width="3"/>
+    </g>
+    <rect x="96" y="148" width="320" height="120" rx="18" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2"/>
+  </g>
+
+  <!-- 播放三角：白色渐变 + 柔和投影 -->
+  <g filter="url(#triShadow)">
+    <path d="M232 182 L232 234 L282 208 Z" fill="url(#white)" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M238 190 L238 226" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- 下屏 -->
+  <g filter="url(#screenShadow)">
+    <rect x="96" y="300" width="320" height="120" rx="18" fill="url(#screen)" stroke="url(#whiteBezel)" stroke-width="13"/>
+    <g clip-path="url(#botClip)">
+      <path d="M96 300 L416 300 L416 342 L96 402 Z" fill="url(#gloss)"/>
+      <rect x="102" y="306" width="308" height="16" rx="8" fill="#FFFFFF" opacity="0.18"/>
+      <rect x="104" y="308" width="304" height="104" rx="14" fill="none" stroke="#A82E53" stroke-opacity="0.30" stroke-width="3"/>
+    </g>
+    <rect x="96" y="300" width="320" height="120" rx="18" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2"/>
+  </g>
+</svg>

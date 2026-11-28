@@ -1,0 +1,11 @@
+# 构建与运行产物
+/build/
+/cache/
+/data/
+/dist/
+/vendor/mpv/
+*.bmp
+*.log
+*.new
+*.dSYM/
+.DS_Store
