@@ -1117,7 +1117,7 @@ std::vector<SettingRow> settingRows(App& app) {
       {"弹幕区域", area, false},
       {"播放器内核", "内置 libmpv（rkmpp 零拷贝）", false},
       {"封面缓存", "1800 张 / 120 MB", false},
-      {"关于 BiliRGSDPlus", "0.9.28 · 双屏版", false},
+      {"关于 BiliRGSDPlus", "0.9.29 · 双屏版", false},
   };
 }
 
@@ -1179,6 +1179,104 @@ void drawSettings(App& app) {
   }
   c.text("策略：HEVC 优先；4K/1080P60 走 rkmpp 零拷贝，可能掉帧。", CONTENT_X,
          y + static_cast<int>(rows.size()) * 44 + 4, theme::TEXT_FAINT, 15);
+}
+
+// ---------------------------------------------------------------- 关于
+// 作者公开信息写死，保证 release 包不携带任何鉴权文件；关注接口使用用户自己的登录态。
+constexpr long long kAuthorMid = 368699522;
+constexpr const char* kAuthorName = "摸鱼王Pisce";
+constexpr const char* kAuthorFace =
+    "https://i2.hdslb.com/bfs/face/31365fe8b7263eeadbc234b94c07782b61738536.jpg";
+constexpr const char* kRepoUrl = "github.com/pisce188/Bili-RG-SD-Plus";
+
+void openAbout(App& app) {
+  app.showAbout = true;
+  app.aboutFollowed = false;
+  app.aboutFollowLoading = false;
+  app.aboutErr.clear();
+  ++app.aboutGen;
+  int gen = app.aboutGen;
+  if (!app.auth.logged()) { app.dirty = true; return; }
+  auto auth = app.auth;
+  app.tasks.post([&app, auth, gen]() {
+    bool following = false;
+    std::string err;
+    bool ok = fetchUserRelation(auth, kAuthorMid, following, err);
+    app.tasks.postMain([&app, gen, ok, following, err]() {
+      if (gen != app.aboutGen || !app.showAbout) return;
+      if (ok) app.aboutFollowed = following;
+      else app.aboutErr = err;
+      app.dirty = true;
+    });
+  });
+}
+
+void toggleAuthorFollow(App& app) {
+  if (!app.auth.logged()) {
+    app.notify("请先登录");
+    return;
+  }
+  if (app.aboutFollowed || app.aboutFollowLoading) return;
+  app.aboutFollowLoading = true;
+  ++app.aboutGen;
+  int gen = app.aboutGen;
+  auto auth = app.auth;
+  app.tasks.post([&app, auth, gen]() {
+    std::string err;
+    bool ok = modifyFollow(auth, kAuthorMid, true, err);
+    app.tasks.postMain([&app, gen, ok, err]() {
+      if (gen != app.aboutGen || !app.showAbout) return;
+      app.aboutFollowLoading = false;
+      if (ok) {
+        app.aboutFollowed = true;
+        app.notify("已关注 " + std::string(kAuthorName));
+      } else {
+        app.aboutErr = err;
+        app.notify("关注失败：" + err);
+      }
+      app.dirty = true;
+    });
+  });
+}
+
+void drawAboutDialog(App& app) {
+  Canvas& c = app.canvas;
+  c.rect(SDL_Rect{0, PANEL, W, PANEL}, SDL_Color{0, 0, 0, 170});
+  SDL_Rect d{152, PANEL + 150, 720, 420};
+  c.roundRect(d, 22, theme::SURFACE);
+  c.roundRectOutline(d, 22, 1, theme::LINE);
+  c.text("关于 BiliRGSDPlus", d.x + 32, d.y + 24, theme::TEXT, 26);
+  c.textRight("×", d.x + d.w - 30, d.y + 20, theme::TEXT_DIM, 30);
+
+  int y = d.y + 82;
+  c.text("这是一个开源项目。", d.x + 32, y, theme::TEXT, 20);
+  y += 40;
+  c.text("github：", d.x + 32, y, theme::TEXT_DIM, 18);
+  c.textEllipsis(kRepoUrl, d.x + 112, y, d.w - 150, theme::TEXT, 18);
+  y += 56;
+
+  Card author;
+  author.face = kAuthorFace;
+  SDL_Texture* face = faceTextureFor(app, author);
+  c.roundRect(SDL_Rect{d.x + 32, y - 4, 64, 64}, 18, theme::SURFACE3);
+  if (face) c.drawImageCover(face, SDL_Rect{d.x + 32, y - 4, 64, 64});
+  else kit::iconUser(c, d.x + 64, y + 28, 40, theme::TEXT_DIM);
+  c.text("作者 B 站", d.x + 116, y + 2, theme::TEXT_FAINT, 14);
+  c.text(kAuthorName, d.x + 116, y + 22, theme::TEXT, 22);
+
+  SDL_Rect btn{d.x + d.w - 190, y + 10, 150, 44};
+  app.aboutBtnRect = btn;
+  bool disabled = app.aboutFollowed || app.aboutFollowLoading;
+  c.roundRect(btn, 22, disabled ? theme::SURFACE3 : theme::ACCENT);
+  c.textCenter(app.aboutFollowLoading ? "关注中…" : app.aboutFollowed ? "已关注" : "关注",
+               btn.x + btn.w / 2, btn.y + 12, disabled ? theme::TEXT_DIM : WHITE, 18);
+  if (!disabled && app.zone == Zone::SettingsRows && app.settingsRow == 9) focusRing(c, btn, 22);
+  if (!app.auth.logged()) {
+    c.text("（登录后可关注）", d.x + 116, y + 56, theme::TEXT_FAINT, 13);
+  }
+  y += 96;
+  c.text("关注支持一下喵～", d.x + 32, y, theme::TEXT, 21);
+  if (!app.aboutErr.empty()) c.textEllipsis(app.aboutErr, d.x + 32, d.y + d.h - 34, d.w - 64, theme::ERR, 13);
 }
 
 // ---------------------------------------------------------------- 播放控制台
@@ -3916,6 +4014,8 @@ bool handleBrowse(App& app, InputState& in) {
         } else if (app.settingsRow == 8) {
           clearCaches(app.paths);
           app.notify("封面/弹幕缓存已清理");
+        } else if (app.settingsRow == 9) {
+          openAbout(app);
         } else {
           app.notify("设置项：壳阶段仅展示，接配置模块后生效");
         }
@@ -3932,6 +4032,16 @@ bool handleBrowse(App& app, InputState& in) {
 // ---------------------------------------------------------------- 触摸
 bool handleTouch(App& app, InputState& in) {
   int x = in.touchX, y = in.touchY;
+  if (app.showAbout) {
+    const SDL_Rect& b = app.aboutBtnRect;
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+      toggleAuthorFollow(app);
+      return true;
+    }
+    app.showAbout = false;
+    app.dirty = true;
+    return true;
+  }
   // 点赞按钮长按：三连动画。按住期间不立刻点赞，松手时区分短按/取消。
   if (app.tripleActive) {
     if (in.touchDown || in.touchReleased) app.tripleLastSeen = app.now;
@@ -4270,6 +4380,7 @@ bool handleTouch(App& app, InputState& in) {
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
         app.settingsRow = i;
         app.zone = Zone::SettingsRows;
+        if (i == 9) openAbout(app);
         return true;
       }
     }
@@ -6015,6 +6126,13 @@ void handleInput(App& app, InputState& in) {
       return;
     }
   }
+  if (app.showAbout) {
+    if (tap(in, Btn::B)) app.showAbout = false;
+    else if (tap(in, Btn::A)) toggleAuthorFollow(app);
+    else if (tap(in, Btn::Left) || tap(in, Btn::Right)) { /* 单按钮，无切换 */ }
+    app.dirty = true;
+    return;
+  }
   if (app.showLogin) {
     if (tap(in, Btn::B)) {
       app.showLogin = false;
@@ -6128,6 +6246,7 @@ void render(App& app) {
   if (app.showQuality) drawQuality(app);
   if (app.showKeyboard) drawKeyboard(app);
   if (app.showLogin) drawLogin(app);
+  if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
 }
 

@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
   long long startSeason = 0;
   long long startLive = 0;
   bool startLivePortrait = false;
+  bool startAbout = false;
   double startTriple = -1;
   bool startTripleDone = false;
   double startPos = 0;
@@ -98,6 +99,7 @@ int main(int argc, char** argv) {
     else if (a == "--focus" && i + 1 < argc) startFocus = atoi(argv[++i]);
     else if (a == "--dfocus" && i + 1 < argc) startDynFocus = atoi(argv[++i]);
     else if (a == "--quality" && i + 1 < argc) startQuality = std::clamp(atoi(argv[++i]), 0, 5);
+    else if (a == "--about") startAbout = true;
     else if (a == "--season" && i + 1 < argc) startSeason = atoll(argv[++i]);
     else if (a == "--live" && i + 1 < argc) startLive = atoll(argv[++i]);
     else if (a == "--live-portrait") startLivePortrait = true;
@@ -126,6 +128,7 @@ int main(int argc, char** argv) {
 
   App app{plat, canvas, paths};
   app.demoPos = startPos;
+  app.showAbout = startAbout;
   app.quiet = !shotPath.empty();
   app.tasks.post([p = paths] { cleanupCaches(p); });
   app.debugExpandComment = startExpand;
