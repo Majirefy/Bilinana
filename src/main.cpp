@@ -1,5 +1,5 @@
 #include <cmath>
-// bili-rg-sd-plus —— 入口：双屏壳主循环
+// bili-rg-ds-plus —— 入口：双屏壳主循环
 #include <execinfo.h>
 #include <signal.h>
 #include <string.h>
@@ -112,11 +112,11 @@ int main(int argc, char** argv) {
   Paths paths = Paths::detect();
   paths.ensure();
   logInit(paths.data);
-  logInfo("bili-rg-sd-plus start root=%s", paths.root.c_str());
+  logInfo("bili-rg-ds-plus start root=%s", paths.root.c_str());
 
   ScreenInfo sc = detectScreen();
   Platform plat;
-  if (!plat.init("BiliRGSDPlus", sc)) {
+  if (!plat.init("BiliRGDSPlus", sc)) {
     logError("platform init failed");
     return 1;
   }
@@ -334,6 +334,6 @@ int main(int argc, char** argv) {
   app.previewTasks.join(300);
   app.metaTasks.join(300);
   plat.shutdown();
-  logInfo("bili-rg-sd-plus exit");
+  logInfo("bili-rg-ds-plus exit");
   _exit(0);
 }

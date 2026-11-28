@@ -1,11 +1,11 @@
-# bili-rg-sd-plus —— 原生双屏壳（RG SD Plus）
+# bili-rg-ds-plus —— 原生双屏壳（RG DS Plus）
 # 依赖 ../third_party/prefix（与 bili_music / bili_manga 共用）
 
 PREFIX  ?= ../third_party/prefix
 CXX     ?= g++
 CC      ?= gcc
 BUILD   ?= build
-TARGET  ?= $(BUILD)/bili-rg-sd-plus
+TARGET  ?= $(BUILD)/bili-rg-ds-plus
 
 SRC_DIR := src
 SRCS := core.cpp http.cpp platform.cpp wlview.cpp xdg-shell-protocol.c \
@@ -40,18 +40,18 @@ $(BUILD) $(BUILD)/obj:
 	mkdir -p $@
 
 static:
-	$(MAKE) STATIC=1 TARGET=$(BUILD)/bili-rg-sd-plus-static
-	cp -f $(BUILD)/bili-rg-sd-plus-static $(BUILD)/bili-rg-sd-plus-static.dbg
-	strip -s $(BUILD)/bili-rg-sd-plus-static
+	$(MAKE) STATIC=1 TARGET=$(BUILD)/bili-rg-ds-plus-static
+	cp -f $(BUILD)/bili-rg-ds-plus-static $(BUILD)/bili-rg-ds-plus-static.dbg
+	strip -s $(BUILD)/bili-rg-ds-plus-static
 
 package: static
 	@sh ./package.sh
 
 shot: $(TARGET)
-	SDL_VIDEODRIVER=dummy BILIRG_ROOT=$(CURDIR) $(TARGET) --shot $(BUILD)/shot.bmp
+	SDL_VIDEODRIVER=dummy BILIRGDS_ROOT=$(CURDIR) $(TARGET) --shot $(BUILD)/shot.bmp
 
 run: $(TARGET)
-	BILIRG_ROOT=$(CURDIR) $(TARGET)
+	BILIRGDS_ROOT=$(CURDIR) $(TARGET)
 
 -include $(OBJS:.o=.d)
 

@@ -1,15 +1,15 @@
 #!/bin/sh
-# BiliRGSDPlus 启动脚本（RG SD Plus 双屏）
+# BiliRGDSPlus 启动脚本（RG DS Plus 双屏）
 #
 # 部署布局：
-#   /mnt/mmc/Roms/APPS/BiliRGSDPlus.sh    <- 本脚本（前端菜单入口）
-#   /mnt/mmc/Roms/APPS/BiliRGSDPlus/      <- 应用目录
+#   /mnt/mmc/Roms/APPS/BiliRGDSPlus.sh    <- 本脚本（前端菜单入口）
+#   /mnt/mmc/Roms/APPS/BiliRGDSPlus/      <- 应用目录
 set -u
 
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_DIR="$SELF_DIR/BiliRGSDPlus"
+APP_DIR="$SELF_DIR/BiliRGDSPlus"
 [ -d "$APP_DIR" ] || APP_DIR="$SELF_DIR"
-APP_BIN="$APP_DIR/bili-rg-sd-plus"
+APP_BIN="$APP_DIR/bili-rg-ds-plus"
 
 # 运行中不能覆盖二进制：更新版本先传成 .new，下次启动时替换
 if [ -f "$APP_BIN.new" ]; then
@@ -17,7 +17,7 @@ if [ -f "$APP_BIN.new" ]; then
 fi
 
 if [ ! -x "$APP_BIN" ]; then
-  echo "BiliRGSDPlus: 未找到可执行文件 $APP_BIN"
+  echo "BiliRGDSPlus: 未找到可执行文件 $APP_BIN"
   exit 1
 fi
 
@@ -35,16 +35,16 @@ if [ -e /sys/class/anbernic_misc/tpctrl ]; then
   echo 0 > /sys/class/anbernic_misc/tpctrl 2>/dev/null || true
 fi
 
-export BILIRG_ROOT="$APP_DIR"
-export BILIRG_DATA="$APP_DIR/data"
-export BILIRG_CACHE="$APP_DIR/cache"
+export BILIRGDS_ROOT="$APP_DIR"
+export BILIRGDS_DATA="$APP_DIR/data"
+export BILIRGDS_CACHE="$APP_DIR/cache"
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-offscreen}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/var/run}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 
 cd "$APP_DIR" || exit 1
 
-LOG="$APP_DIR/data/bili-rg-sd-plus.out"
-touch "$LOG" 2>/dev/null || LOG="/tmp/bili-rg-sd-plus.out"
+LOG="$APP_DIR/data/bili-rg-ds-plus.out"
+touch "$LOG" 2>/dev/null || LOG="/tmp/bili-rg-ds-plus.out"
 
 exec "$APP_BIN" "$@" >> "$LOG" 2>&1

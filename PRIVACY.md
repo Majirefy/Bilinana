@@ -2,7 +2,7 @@
 
 最后更新：2026-11-28
 
-BiliRGSDPlus 是**非官方**的 B 站第三方客户端，运行在 Anbernic RG DS Plus 掌机上。
+BiliRGDSPlus 是**非官方**的 B 站第三方客户端，运行在 Anbernic RG DS Plus 掌机上。
 本项目没有作者运营的服务器，不收集、不上传任何用户数据，也不包含统计、广告、崩溃上报或远程配置 SDK。
 
 ## 1. 本地保存的数据
@@ -15,8 +15,8 @@ BiliRGSDPlus 是**非官方**的 B 站第三方客户端，运行在 Anbernic RG
 | 偏好设置 | `data/volume.ini`、`quality.ini`、`live.ini`、`danmaku.ini`、`stats.ini` | 音量、默认清晰度、直播清晰度、弹幕区域、性能角标 | 直到删除文件 |
 | 封面 / 头像 / 动态大图 | `cache/covers/` | 减少重复下载 | 启动时按 mtime 限量（1800 张 / 120MB） |
 | 弹幕 ASS | `cache/danmaku/` | 交给 mpv 渲染 | 停止/离开播放页即删；启动清遗留 |
-| 运行日志 | `data/bili-rg-sd-plus.log` | 本地排障 | 由你手动删除或卸载应用 |
-| 应用配置 | `BILIRG_ROOT/data/` | 启动参数和状态 | 随应用目录 |
+| 运行日志 | `data/bili-rg-ds-plus.log` | 本地排障 | 由你手动删除或卸载应用 |
+| 应用配置 | `BILIRGDS_ROOT/data/` | 启动参数和状态 | 随应用目录 |
 
 `data/session.ini` 权限为 `0600`（仅当前用户可读写）。仓库的 `.gitignore` 已排除 `data/`、`cache/`、`build/`、`dist/` 与 `vendor/mpv/`，不要把登录态提交到 Git。
 
@@ -58,7 +58,7 @@ BiliRGSDPlus 是**非官方**的 B 站第三方客户端，运行在 Anbernic RG
 - 退出登录：应用内退出，或删除 `data/session.ini`。
 - 清空封面/弹幕缓存：设置页“封面缓存”行按 A，或删除 `cache/covers/`、`cache/danmaku/`。
 - 清空全部本地数据：删除应用目录下的 `data/`、`cache/`。
-- 卸载应用：删除 `/mnt/mmc/Roms/APPS/BiliRGSDPlus/` 即删除全部本地数据。
+- 卸载应用：删除 `/mnt/mmc/Roms/APPS/BiliRGDSPlus/` 即删除全部本地数据。
 
 请注意：B 站服务器上的账号数据（历史、收藏、关注、评论等）由 B 站保存，删除本地文件不会删除这些服务器数据；需在 B 站账号内操作。
 
@@ -84,4 +84,4 @@ BiliRGSDPlus 是**非官方**的 B 站第三方客户端，运行在 Anbernic RG
 
 ## English summary
 
-BiliRGSDPlus is an unofficial Bilibili client. It has no author-operated server, no analytics, and no telemetry. Login cookies are stored only in `data/session.ini` (mode 0600) and are sent only to Bilibili domains. Covers and danmaku are cached locally and pruned as described above. You can delete all local data by removing the app's `data/` and `cache/` directories. Bilibili's own privacy policy applies to data processed by Bilibili.
+BiliRGDSPlus is an unofficial Bilibili client. It has no author-operated server, no analytics, and no telemetry. Login cookies are stored only in `data/session.ini` (mode 0600) and are sent only to Bilibili domains. Covers and danmaku are cached locally and pruned as described above. You can delete all local data by removing the app's `data/` and `cache/` directories. Bilibili's own privacy policy applies to data processed by Bilibili.

@@ -1,4 +1,4 @@
-// bili-rg-sd-plus —— 原生双屏壳：浏览 + 播放控制台
+// bili-rg-ds-plus —— 原生双屏壳：浏览 + 播放控制台
 #pragma once
 
 #include <deque>

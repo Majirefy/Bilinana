@@ -1,4 +1,4 @@
-// bili-rg-sd-plus —— B 站数据接入：首页六栏、搜索、详情、评论、相关推荐、封面
+// bili-rg-ds-plus —— B 站数据接入：首页六栏、搜索、详情、评论、相关推荐、封面
 #pragma once
 
 #include <string>

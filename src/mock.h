@@ -1,4 +1,4 @@
-// bili-rg-sd-plus —— 壳阶段的演示数据（后续替换为 B 站接口）
+// bili-rg-ds-plus —— 壳阶段的演示数据（后续替换为 B 站接口）
 #pragma once
 
 #include <string>

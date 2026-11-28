@@ -44,7 +44,7 @@ void logWrite(const char* level, const char* fmt, va_list ap) {
 }  // namespace
 
 void logInit(const std::string& dir) {
-  std::string path = dir + "/bili-rg-sd-plus.log";
+  std::string path = dir + "/bili-rg-ds-plus.log";
   struct stat st {};
   if (stat(path.c_str(), &st) == 0 && st.st_size > kLogMaxBytes) {
     std::string old = path + ".1";
@@ -101,7 +101,7 @@ Paths Paths::detect() {
   ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
   std::string exe = (n > 0) ? std::string(buf, static_cast<size_t>(n)) : ".";
   p.root = dirOf(exe);
-  if (const char* env = getenv("BILIRG_ROOT")) {
+  if (const char* env = getenv("BILIRGDS_ROOT")) {
     if (*env) p.root = env;
   } else if (const char* env = getenv("BILIMUSIC_ROOT")) {
     if (*env) p.root = env;
@@ -109,12 +109,12 @@ Paths Paths::detect() {
   p.data = p.root + "/data";
   p.cache = p.root + "/cache";
   p.assets = p.root + "/assets";
-  if (const char* env = getenv("BILIRG_DATA")) {
+  if (const char* env = getenv("BILIRGDS_DATA")) {
     if (*env) p.data = env;
   } else if (const char* env = getenv("BILIMUSIC_DATA")) {
     if (*env) p.data = env;
   }
-  if (const char* env = getenv("BILIRG_CACHE")) {
+  if (const char* env = getenv("BILIRGDS_CACHE")) {
     if (*env) p.cache = env;
   } else if (const char* env = getenv("BILIMUSIC_CACHE")) {
     if (*env) p.cache = env;

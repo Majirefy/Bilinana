@@ -1,4 +1,4 @@
-// bili-rg-sd-plus —— B 站数据接入实现
+// bili-rg-ds-plus —— B 站数据接入实现
 #include "data.h"
 
 #include <fstream>

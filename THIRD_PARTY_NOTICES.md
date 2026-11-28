@@ -5,7 +5,7 @@
 
 ## 1. 本项目代码与复用
 
-- `src/` 下的原创代码：Copyright (c) 2026 BiliRGSDPlus contributors，MIT。
+- `src/` 下的原创代码：Copyright (c) 2026 BiliRGDSPlus contributors，MIT。
 - 部分基础设施（`core`、`http`、`platform`、`wlview`、`ui`、`ui_kit`、`ime`、拼音词表）来自作者此前的 **bili_music** 项目，由同一作者以 MIT 随本项目发布；如你并非该部分版权所有者，请在再分发前自行确认权利。
 - `src/third_party/stb_image.h`：Sean Barrett 及贡献者，Public Domain / MIT。
 - `src/third_party/qrcodegen.hpp`、`src/qrcodegen.cpp`：Project Nayuki，MIT。
@@ -65,7 +65,7 @@
 
 ## 6. 商标声明
 
-BiliRGSDPlus 是**非官方**项目，与哔哩哔哩（Bilibili）无隶属或背书关系。“哔哩哔哩”“Bilibili”“B站”及相关图标是哔哩哔哩的商标或注册商标。本项目仅以描述性方式提及 B 站，不声称获得官方授权。
+BiliRGDSPlus 是**非官方**项目，与哔哩哔哩（Bilibili）无隶属或背书关系。“哔哩哔哩”“Bilibili”“B站”及相关图标是哔哩哔哩的商标或注册商标。本项目仅以描述性方式提及 B 站，不声称获得官方授权。
 
 ## 7. 免责声明
 

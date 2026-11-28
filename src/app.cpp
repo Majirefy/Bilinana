@@ -1,5 +1,5 @@
 #include <cstring>
-// bili-rg-sd-plus —— 双屏壳：左/上屏视频，右/下屏浏览与播放控制台
+// bili-rg-ds-plus —— 双屏壳：左/上屏视频，右/下屏浏览与播放控制台
 #include "app.h"
 #include "danmaku.h"
 #include "volume.h"
@@ -411,7 +411,7 @@ void drawSettingsTop(App& app) {
   c.circle(190, PANEL / 2, 190, theme::SURFACE2);
   if (SDL_Texture* tex = c.image(app.paths.assets + "/icon-300.png", "settings-top-icon", 300))
     c.drawImage(tex, SDL_Rect{40, PANEL / 2 - 150, 300, 300});
-  c.text("BiliRGSDPlus", 430, 210, theme::TEXT, 54);
+  c.text("BiliRGDSPlus", 430, 210, theme::TEXT, 54);
   c.text("B 站 · 双屏 · 原生播放器", 432, 286, theme::TEXT_DIM, 26);
   c.text("上屏视频 · 下屏交互 · 双 1024×768", 432, 334, theme::TEXT_FAINT, 20);
   const char* chips[] = {"上屏视频", "下屏 UI", "双 1024×768"};
@@ -463,7 +463,7 @@ void drawTop(App& app) {
     c.roundRect(SDL_Rect{40, 30, 28, 28}, 8, theme::ACCENT);
     kit::iconPlay(c, 56, 44, 13, WHITE);
   }
-  c.text("BiliRGSDPlus", 82, 33, theme::TEXT, 20);
+  c.text("BiliRGDSPlus", 82, 33, theme::TEXT, 20);
 
   // 只读标识
   SDL_Rect pill{W - 226, 28, 192, 32};
@@ -1117,7 +1117,7 @@ std::vector<SettingRow> settingRows(App& app) {
       {"弹幕区域", area, false},
       {"播放器内核", "内置 libmpv（rkmpp 零拷贝）", false},
       {"封面缓存", "1800 张 / 120 MB", false},
-      {"关于 BiliRGSDPlus", "0.9.29 · 双屏版", false},
+      {"关于 BiliRGDSPlus", "0.9.29 · 双屏版", false},
   };
 }
 
@@ -1187,7 +1187,7 @@ constexpr long long kAuthorMid = 368699522;
 constexpr const char* kAuthorName = "摸鱼王Pisce";
 constexpr const char* kAuthorFace =
     "https://i2.hdslb.com/bfs/face/31365fe8b7263eeadbc234b94c07782b61738536.jpg";
-constexpr const char* kRepoUrl = "github.com/pisce188/Bili-RG-SD-Plus";
+constexpr const char* kRepoUrl = "github.com/pisce188/Bili-RG-DS-Plus";
 
 void openAbout(App& app) {
   app.showAbout = true;
@@ -1245,7 +1245,7 @@ void drawAboutDialog(App& app) {
   SDL_Rect d{152, PANEL + 150, 720, 420};
   c.roundRect(d, 22, theme::SURFACE);
   c.roundRectOutline(d, 22, 1, theme::LINE);
-  c.text("关于 BiliRGSDPlus", d.x + 32, d.y + 24, theme::TEXT, 26);
+  c.text("关于 BiliRGDSPlus", d.x + 32, d.y + 24, theme::TEXT, 26);
   c.textRight("×", d.x + d.w - 30, d.y + 20, theme::TEXT_DIM, 30);
 
   int y = d.y + 82;
@@ -6198,46 +6198,46 @@ void render(App& app) {
         drawHome(app);
         drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"X", "刷新"}, {"Y", "搜索"},
                           {"L1/R1", "切换"}, {"START", "设置"}},
-                    "BILIRG · 浏览");
+                    "BILIRGDS · 浏览");
         break;
       case Page::Search:
         drawSearch(app);
         drawModeBar(app, {{"A", "输入/选择"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                    "BILIRG · 搜索");
+                    "BILIRGDS · 搜索");
         break;
       case Page::History:
         drawFeedPage(app, app.historyCards, app.histFocus, app.histScroll,
                app.historyErr);
         drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                    "BILIRG · 历史");
+                    "BILIRGDS · 历史");
         break;
       case Page::Favorites:
         drawFeedPage(app, app.favCards, app.favFocus, app.favScroll,
                app.favErr);
         drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                    "BILIRG · 收藏");
+                    "BILIRGDS · 收藏");
         break;
       case Page::Dynamic:
         drawDynamicPage(app);
         drawModeBar(app, {{"D-PAD", "选动态 / 图片"}, {"A", "播放 / 看大图"}, {"B", "返回"},
                           {"SELECT", "展开评论"}, {"L2/R2", "楼中楼翻页"}},
-                    "BILIRG · 动态");
+                    "BILIRGDS · 动态");
         break;
       case Page::Profile:
         drawProfile(app);
         if (app.auth.logged())
-          drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"START", "设置"}}, "BILIRG · 我的");
+          drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"START", "设置"}}, "BILIRGDS · 我的");
         else
           drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"Y", "登录"}, {"START", "设置"}},
-                      "BILIRG · 我的");
+                      "BILIRGDS · 我的");
         break;
       case Page::Settings:
         drawSettings(app);
         if (app.auth.logged())
-          drawModeBar(app, {{"A", "切换"}, {"B", "返回"}, {"START", "退出"}}, "BILIRG · 设置");
+          drawModeBar(app, {{"A", "切换"}, {"B", "返回"}, {"START", "退出"}}, "BILIRGDS · 设置");
         else
           drawModeBar(app, {{"A", "登录/切换"}, {"B", "返回"}, {"START", "退出"}},
-                      "BILIRG · 设置");
+                      "BILIRGDS · 设置");
         break;
       default: break;
     }

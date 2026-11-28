@@ -1,4 +1,4 @@
-// bili_music —— 哔哩哔哩音乐掌机客户端（RG SD Plus）
+// bili_music —— 哔哩哔哩音乐掌机客户端（RG DS Plus）
 // core: 日志 / 路径 / UTF-8 工具 / 宽松 JSON / HTTP
 #pragma once
 

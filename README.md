@@ -1,4 +1,4 @@
-# BiliRGSDPlus
+# BiliRGDSPlus
 
 **Anbernic RG DS Plus 上的原生 B 站双屏客户端**：上屏放视频/封面预览，下屏放完整的浏览、搜索、播放控制与评论。
 不是 Android 套壳，也不是单窗口拉伸，而是直接基于 **Wayland + SDL2 离屏画布 + wl_shm 双 surface** 写的 C++17 原生应用。
@@ -169,7 +169,7 @@
 ## 项目结构
 
 ```text
-bili-rg-sd-plus/
+bili-rg-ds-plus/
 ├── assets/
 │   ├── emoji/            # Twemoji 72×72 PNG（CC-BY 4.0）
 │   ├── fonts/            # 文泉驿微米黑
@@ -193,7 +193,7 @@ bili-rg-sd-plus/
 │   ├── core.cpp/.h       # 日志、路径、JSON、HTTP、任务线程
 │   ├── http.cpp/.h       # TLS HTTP
 │   └── third_party/      # stb_image、qrcodegen
-├── BiliRGSDPlus.sh       # 设备启动脚本
+├── BiliRGDSPlus.sh       # 设备启动脚本
 ├── Makefile
 ├── package.sh
 ├── vendor/README.md      # 说明 mpv 运行时放哪里（仓库不包含）
@@ -231,10 +231,10 @@ make static -j4 \
 在 aarch64 容器中（作者开发环境）：
 
 ```sh
-docker exec pkbuild bash -lc 'cd /rsd/bili-rg-sd-plus && make static -j4'
+docker exec pkbuild bash -lc 'cd /rsd/bili-rg-ds-plus && make static -j4'
 ```
 
-产物：`build/bili-rg-sd-plus-static`
+产物：`build/bili-rg-ds-plus-static`
 
 ### mpv 运行时
 
@@ -257,9 +257,9 @@ vendor/mpv/
 生成：
 
 ```text
-dist/Roms/APPS/BiliRGSDPlus/
-dist/Roms/APPS/BiliRGSDPlus.sh
-dist/Roms/APPS/Imgs/BiliRGSDPlus.png
+dist/Roms/APPS/BiliRGDSPlus/
+dist/Roms/APPS/BiliRGDSPlus.sh
+dist/Roms/APPS/Imgs/BiliRGDSPlus.png
 ```
 
 ---
@@ -268,13 +268,13 @@ dist/Roms/APPS/Imgs/BiliRGSDPlus.png
 
 ```sh
 mount -o remount,rw /mnt/mmc
-cp -r dist/Roms/APPS/BiliRGSDPlus /mnt/mmc/Roms/APPS/
-cp dist/Roms/APPS/BiliRGSDPlus.sh /mnt/mmc/Roms/APPS/
+cp -r dist/Roms/APPS/BiliRGDSPlus /mnt/mmc/Roms/APPS/
+cp dist/Roms/APPS/BiliRGDSPlus.sh /mnt/mmc/Roms/APPS/
 mkdir -p /mnt/mmc/Roms/APPS/Imgs
-cp dist/Roms/APPS/Imgs/BiliRGSDPlus.png /mnt/mmc/Roms/APPS/Imgs/
+cp dist/Roms/APPS/Imgs/BiliRGDSPlus.png /mnt/mmc/Roms/APPS/Imgs/
 ```
 
-从掌机前端菜单启动 `BiliRGSDPlus`。启动脚本会：
+从掌机前端菜单启动 `BiliRGDSPlus`。启动脚本会：
 
 - 把 `.new` 原子替换为当前二进制；
 - `mount -o remount,rw /mnt/mmc`（只读 vfat 时）；
@@ -287,16 +287,16 @@ cp dist/Roms/APPS/Imgs/BiliRGSDPlus.png /mnt/mmc/Roms/APPS/Imgs/
 ### 直接运行（调试）
 
 ```sh
-cd /mnt/mmc/Roms/APPS/BiliRGSDPlus
-BILIRG_ROOT=$PWD BILIRG_DATA=$PWD/data BILIRG_CACHE=$PWD/cache \
+cd /mnt/mmc/Roms/APPS/BiliRGDSPlus
+BILIRGDS_ROOT=$PWD BILIRGDS_DATA=$PWD/data BILIRGDS_CACHE=$PWD/cache \
   SDL_VIDEODRIVER=offscreen XDG_RUNTIME_DIR=/var/run WAYLAND_DISPLAY=wayland-0 \
-  ./bili-rg-sd-plus
+  ./bili-rg-ds-plus
 ```
 
 ### 无头截图
 
 ```sh
-SDL_VIDEODRIVER=dummy BILIRG_ROOT=$PWD ./build/bili-rg-sd-plus-static \
+SDL_VIDEODRIVER=dummy BILIRGDS_ROOT=$PWD ./build/bili-rg-ds-plus-static \
   --shot build/home.bmp --page home --wait 5
 ```
 
