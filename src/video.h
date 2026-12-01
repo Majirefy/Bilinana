@@ -16,6 +16,7 @@ struct VideoPlayer {
   std::string sockPath;
   std::string buffer;
   double pos = 0;
+  double pendingSeek = 0;
   double lastPos = -1;
   double dur = 0;
   bool paused = true;
@@ -30,11 +31,25 @@ struct VideoPlayer {
   std::string subPath;
   int screen = 1;  // Weston：0=下屏，1=上屏
   bool dmabufMode = false;
-  bool pendingFullscreen = false;  // 不再重设全屏：4K 与 1080P 共用启动时的 output 选择      // dmabuf-wayland 首次全屏可能落在默认屏，需要重设
+  bool pendingFullscreen = false;  // 兼容旧字段；新流程改为 vo-configured + display-names
   bool retargetFs = false;      // 仅 4K dmabuf 需要先普通窗口再全屏到上屏
   int retargetPhase = 0;        // 0 初始，1 等 500ms，2 已退出全屏，3 已重新全屏
   std::chrono::steady_clock::time_point retargetAt;
   std::string err;
+
+  // 上屏窗口状态机：等 vo-configured/display-names 后再 fullscreen，避免落到底屏
+  bool fileLoaded = false;
+  bool voReady = false;
+  bool displayReady = false;   // display-names 中已出现 DSI-1
+  bool fsRequested = false;
+  bool fsReady = false;        // 已确认 fullscreen=true
+  bool firstFrame = false;
+  int fsRetries = 0;
+  double startAt = 0;
+  double fileLoadedAt = 0;
+  double lastVoQueryAt = 0;
+  double fsRequestAt = 0;
+  double fsFallbackAt = 0;
 
   bool active() const { return pid > 0; }
   bool start(const fq::Paths& paths, const std::string& videoUrl, const std::string& audioUrl,
@@ -57,6 +72,7 @@ struct VideoPlayer {
 
  private:
   bool send(const std::string& line);
+  void requestFullscreen();
   void parseLines();
 };
 

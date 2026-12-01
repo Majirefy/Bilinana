@@ -275,6 +275,10 @@ void Platform::shutdown() {
   inited_ = false;
 }
 
+void Platform::setTopVisible(bool v) {
+  if (!headless_) wlTop_.setVisible(v);
+}
+
 void Platform::begin() {
   SDL_SetRenderTarget(renderer_, canvas_);
   SDL_RenderSetViewport(renderer_, nullptr);

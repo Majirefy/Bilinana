@@ -790,7 +790,15 @@ TaskRunner::TaskRunner() : impl_(new Impl) {
           job = std::move(impl_->jobs.front());
           impl_->jobs.pop_front();
         }
-        job();
+        // 任何一个任务抛异常都不能让 worker 线程悄悄退出；否则后续 detail/playurl
+        // 永远排队，表现为“视频打不开、loading 转半圈停住”。
+        try {
+          job();
+        } catch (const std::exception& e) {
+          logInfo("task exception: %s", e.what());
+        } catch (...) {
+          logInfo("task exception: unknown");
+        }
       }
       impl_->alive.fetch_sub(1);
     });

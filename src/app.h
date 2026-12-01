@@ -262,7 +262,8 @@ struct App {
   int defaultQuality = 2;  // 外部设置里的默认清晰度（每个新视频先按它判断）
   int qualityFallback = -1; // 默认档不支持时，当前视频实际回退到的档位（-1 表示未回退）
   bool danmaku = true;
-  bool showStats = true;       // 上屏右上角 FPS/CPU/内存
+  bool showStats = true;
+  bool topHidden = false;       // 上屏右上角 FPS/CPU/内存
   bool endNotified = false;    // EOF 后只做一次收尾（停 mpv + 重绘预览）
   bool showQuality = false;
   int qualityFocus = 0;

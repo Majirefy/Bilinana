@@ -148,6 +148,8 @@
 - 依赖 B 站非公开 Web API；接口风控、`-352/-412`、地区限制会间歇出现，代码里做了回退但不保证长期稳定。
 - 匿名播放通常只有 480P；1080P/4K 需要登录，登录态保存在设备本地 `data/session.ini`。
 - 4K（HEVC/AVC）在 RK3568 上可能掉帧；1080P60 也可能因码率/网络抖动。4K 采用“窗口加载 → `file-loaded` → DSI-1 全屏”的时序规避，属于 workaround。
+- 隐藏上屏预览层**不能用** `wl_surface_attach(NULL)`：Weston 14 会把这块“无缓冲的全屏层”当成遮挡物，此后 DSI-1 不再合成 mpv 的 dmabuf 视频层，表现为整屏纯黑（连杀应用都不恢复）。现在贴一块 alpha=0 的全尺寸 shm 缓冲，见 `src/wlview.cpp` 的 `setVisible()`。
+- 点播必须等 `firstFrame` 再隐藏上屏：mpv 从窗口起播、首帧到达前的窗口是纯黑，提前隐藏会让用户看到黑屏（网络慢时可能黑十几秒）。等待期间保持“正在加载视频…”的预览页，见 `src/app.cpp` 的 `videoOnTop`。
 - 直播走 `rkmpp-copy`，比点播的零拷贝更吃 CPU；下屏两栏弹幕仍有约 15 帧/秒的丢帧。
 - 直播弹幕依赖 WebSocket；部分网络会阻断 `broadcastlv` 的 Upgrade，弹幕显示连接失败，视频不受影响。
 - 投币被 B 站 geetest4 风控拦截；本项目只做本机“伪投币”，一键三连中的点赞/收藏是真实的。
@@ -163,6 +165,7 @@
 4. **缓存 LRU 精度**：`cache/covers` 按 mtime 清理，长时间只读浏览时可能淘汰仍常用的封面。
 5. **WebSocket 网络阻断**：掌机到 `broadcastlv` 的 443 Upgrade 被中间网络黑洞，只能走 2244 明文；换网络可能失效。
 6. **完整输入回归**：尚未覆盖所有固件/前端组合下的按键、触摸与退出路径。
+7. **Weston 截图协议崩溃**：Weston 14.0.2 的 `weston_capture_v1` 会触发 `libweston/output-capture.c:193` 断言（`weston-screenshooter` 一跑必崩），合成器 abort 后整屏冻结成黑，只能重启 weston。本应用不调用该协议；若前端/截图服务调用需注意。
 
 ---
 

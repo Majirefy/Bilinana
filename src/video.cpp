@@ -98,12 +98,17 @@ bool VideoPlayer::start(const Paths& paths, const std::string& videoUrl,
   subAdded = false;
   subPath = subFile;
   pos = startPos > 0 ? startPos : 0;
+  pendingSeek = startPos > 0.2 ? startPos : 0;
   lastPos = -1;
   dur = 0;
   err.clear();
-  dmabufMode = false;  // 4K 已改为 idle->全屏->loadfile，不再用定时 retarget
+  dmabufMode = false;
   this->retargetFs = retargetFs;
   retargetPhase = 0;
+  fileLoaded = voReady = displayReady = fsRequested = fsReady = firstFrame = false;
+  fsRetries = 0;
+  startAt = fq::nowSeconds();
+  fileLoadedAt = lastVoQueryAt = fsRequestAt = fsFallbackAt = 0;
 
   std::string bin = paths.root + "/mpv/bin/mpv";
   std::string libdir = paths.root + "/mpv/lib";
@@ -155,13 +160,15 @@ bool VideoPlayer::start(const Paths& paths, const std::string& videoUrl,
   // dmabuf-wayland 首次 map 时可能把窗口放到底屏（Weston 默认输出），
   // 先以非全屏创建，等窗口映射完成后再显式全屏到目标 output。
   if (window4k) {
-    // 直接带 URL 启动（不再 loadfile），先窗口加载；收到 file-loaded
-    // 事件后再指定 DSI-1 全屏。此时输出已枚举完，不会落错屏。
+    // 不创建窗口；等 mpv 的 VO 初始化（vo-configured）并确认 display-names
+    // 里已有 DSI-1 后，再请求 fullscreen。这样窗口首次 map 就在上屏。
+    // 回到已验证过的窗口加载方式：先普通窗口，file-loaded 后按名字全屏。
+    // --force-window=no 会让部分 dmabuf/HLS 路径根本不建 VO，视频永远不出来。
     args.push_back("--fs=no");
     args.push_back("--force-window=yes");
     args.push_back("--geometry=1024x768+0+0");
     args.push_back("--border=no");
-    pendingFullscreen = false;  // 等真正的 file-loaded 事件
+    pendingFullscreen = true;
   } else {
     args.push_back("--fs");
     // 只按 output 名指定上屏；不再同时给枚举序号，避免名字未命中时序号回退到下屏。
@@ -169,6 +176,13 @@ bool VideoPlayer::start(const Paths& paths, const std::string& videoUrl,
   }
   if (rotate != 0) args.push_back("--video-rotate=" + std::to_string(rotate));
   args.push_back("--osd-level=1");
+  // 续播点若落在非关键帧，普通 seek 可能等到下一关键帧才出画；hr-seek 精确定位。
+  if (startPos > 0.2) args.push_back("--hr-seek=yes");
+  args.push_back("--keepaspect=yes");
+  args.push_back("--panscan=0");
+  args.push_back("--video-zoom=0");
+  args.push_back("--video-align-x=0");
+  args.push_back("--video-align-y=0");
   args.push_back("--no-input-default-bindings");
   args.push_back("--really-quiet");
   args.push_back("--keep-open=no");
@@ -185,7 +199,8 @@ bool VideoPlayer::start(const Paths& paths, const std::string& videoUrl,
   }
   args.push_back("--referrer=https://www.bilibili.com/");
   args.push_back("--user-agent=Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
-  if (startPos > 0.2) args.push_back("--start=" + std::to_string(static_cast<int>(startPos)));
+  // 不在启动参数里 --start：部分 dmabuf/HEVC 片源在 --start 下只有声音没有画面。
+  // 先正常出首帧，再通过 IPC seek 到续播点。
   if (!audioUrl.empty()) args.push_back("--audio-file=" + audioUrl);
   if (!subFile.empty()) args.push_back("--sub-file=" + subFile);
   args.push_back(videoUrl);
@@ -237,6 +252,8 @@ bool VideoPlayer::start(const Paths& paths, const std::string& videoUrl,
   send(R"({"command":["observe_property",7,"frame-drop-count"]})");
   send(R"({"command":["observe_property",8,"demuxer-cache-duration"]})");
   send(R"({"command":["observe_property",9,"demuxer-bitrate"]})");
+  send(R"({"command":["observe_property",10,"vo-configured"]})");
+  send(R"({"command":["observe_property",11,"fullscreen"]})");
   if (!subFile.empty()) subAdded = true;
   return true;
 }
@@ -335,6 +352,18 @@ void VideoPlayer::clearOsd() {
   send(R"({"command":["osd-overlay","duo-stats","none","",0,0,0]})");
 }
 
+void VideoPlayer::requestFullscreen() {
+  send(R"({"command":["set_property","fs-screen-name","DSI-1"]})");
+  // display-names 在 dmabuf 路径经常是空数组，名字可能解析失败后回退默认输出
+  // （下屏）；补一个序号，当前设备 DSI-1=1，作为名字失败时的兜底。
+  send(R"({"command":["set_property","fs-screen",1]})");
+  send(R"({"command":["set_property","fullscreen",true]})");
+  send(R"({"command":["get_property","fullscreen"],"request_id":101})");
+  fsRequested = true;
+  fsRequestAt = fq::nowSeconds();
+  logInfo("mpv request fullscreen on DSI-1");
+}
+
 void VideoPlayer::poll() {
   // mpv 在 eof 后会自动退出；及时回收，避免 active() 仍为 true 导致 A 键只触发 pause
   if (pid > 0) {
@@ -353,48 +382,53 @@ void VideoPlayer::poll() {
       }
     }
   }
-  // dmabuf-wayland 启动时可能还没枚举到第二块屏，--fs-screen=1 会回退到屏 0（下屏）。
-  // 等窗口/输出就绪后重新全屏一次，让 Weston 按 --fs-screen=1 放回上屏。
-  if (dmabufMode && pid > 0) {
-    auto now = std::chrono::steady_clock::now();
-    if (retargetPhase == 0) {
-      retargetAt = now;
-      retargetPhase = 1;
-    } else if (retargetPhase == 1 &&
-               std::chrono::duration_cast<std::chrono::milliseconds>(now - retargetAt).count() > 500) {
-      send(R"({"command":["set_property","fullscreen",false]})");
-      retargetAt = now;
-      retargetPhase = 2;
-      logInfo("mpv retarget: leave fullscreen before screen=%d", screen);
-    } else if (retargetPhase == 2 &&
-               std::chrono::duration_cast<std::chrono::milliseconds>(now - retargetAt).count() > 120) {
-      send(R"({"command":["set_property","fs-screen-name","DSI-1"]})");
-      send(R"({"command":["set_property","fs-screen",1]})");
-      send(R"({"command":["set_property","fullscreen",true]})");
-      retargetPhase = 3;
-      logInfo("mpv retarget: fullscreen again screen=%d", screen);
-    }
-  }
-  // 读取 mpv 的 observe 事件；socket 是 O_NONBLOCK，读到 EAGAIN 为止。
+  // 读取 IPC 数据。之前这里只 parseLines 却没有 recv，导致 time-pos /
+  // file-loaded / fullscreen 事件全部收不到：视频在播，但进度永远 0:00。
   if (sock >= 0) {
-    char tmp[8192];
-    while (true) {
-      ssize_t n = read(sock, tmp, sizeof(tmp));
+    char buf[65536];
+    for (;;) {
+      ssize_t n = ::read(sock, buf, sizeof(buf));
       if (n > 0) {
-        buffer.append(tmp, static_cast<size_t>(n));
-        if (buffer.size() > (1u << 20)) buffer.erase(0, buffer.size() - (1u << 20));
-      } else {
+        buffer.append(buf, static_cast<size_t>(n));
+        continue;
+      }
+      if (n == 0) {
+        close(sock);
+        sock = -1;
         break;
       }
+      if (errno == EINTR) continue;
+      if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+      close(sock);
+      sock = -1;
+      break;
     }
   }
   parseLines();
-  if (pendingFullscreen && pid > 0) {
-    pendingFullscreen = false;
-    send(R"({"command":["set_property","fs-screen-name","DSI-1"]})");
-    send(R"({"command":["set_property","fs-screen",1]})");
-    send(R"({"command":["set_property","fullscreen",true]})");
-    logInfo("mpv file-loaded: fullscreen on DSI-1");
+  const double now = fq::nowSeconds();
+  // 1) 文件已加载但 VO 还没就绪：定期查询 display-names。
+  if (fileLoaded && !displayReady && !fsRequested && pid > 0 && now - lastVoQueryAt > 0.10) {
+    send(R"({"command":["get_property","display-names"],"request_id":100})");
+    lastVoQueryAt = now;
+  }
+  // 2) 3 秒还没看到 DSI-1：仍按名字请求一次，记录实际 display-names 方便排障。
+  if (fileLoaded && !displayReady && !fsRequested && now - fileLoadedAt > 3.0) {
+    logInfo("mpv fullscreen fallback: display-names never listed DSI-1, requesting by name");
+    requestFullscreen();
+  }
+  // 3) fullscreen 请求后校验；失败重试两次。
+  if (fsRequested && !fsReady && now - fsRequestAt > 0.40) {
+    if (fsRetries < 2) {
+      ++fsRetries;
+      logInfo("mpv fullscreen retry %d (not confirmed)", fsRetries);
+      requestFullscreen();
+    } else if (fsFallbackAt == 0) {
+      fsFallbackAt = now;
+      logInfo("mpv fullscreen unconfirmed after retries; will stop loading anyway");
+    } else if (now - fsFallbackAt > 0.50) {
+      fsReady = true;  // 不让 loading 永远卡住；实际失败写日志
+      logInfo("mpv fullscreen giving up after retries");
+    }
   }
   lastPos = pos;
 }
@@ -417,7 +451,22 @@ void VideoPlayer::parseLines() {
       out = atof(line.c_str() + p);
       return true;
     };
-    numAfter("time-pos", pos);
+    double newPos = pos;
+    if (numAfter("time-pos", newPos)) {
+      pos = newPos;
+      if (!firstFrame && pos > 0.05) {
+        firstFrame = true;
+        logInfo("mpv first frame at %.2fs", fq::nowSeconds() - startAt);
+        // dmabuf vo 在首帧前 seek 会初始化失败（音频走、视频黑）；
+        // 先让 vo 完整出一帧，再做续播 seek。
+        if (pendingSeek > 0.2) {
+          send(std::string("{\"command\":[\"seek\",") + std::to_string(pendingSeek) + ",\"absolute\"]}");
+          pos = pendingSeek;
+          logInfo("mpv resume seek to %.1fs after first frame", pendingSeek);
+          pendingSeek = 0;
+        }
+      }
+    }
     numAfter("duration", dur);
     numAfter("estimated-vf-fps", fps);
     numAfter("cache-speed", cacheSpeed);
@@ -425,7 +474,44 @@ void VideoPlayer::parseLines() {
     numAfter("demuxer-bitrate", bitrate);
     double d = 0; if (numAfter("frame-drop-count", d)) drops = (long long)d;
     if (line.find("\"event\":\"file-loaded\"") != std::string::npos) {
-      pendingFullscreen = true;
+      if (!fileLoaded) {
+        fileLoaded = true;
+        fileLoadedAt = fq::nowSeconds();
+        logInfo("mpv file-loaded at %.2fs", fileLoadedAt - startAt);
+        // 不再等 display-names：dmabuf 路径该属性经常返回空数组，
+        // 等下去会一直停在普通窗口（下屏）。file-loaded 时直接按名字全屏。
+        requestFullscreen();
+      }
+    }
+    if ((line.find("\"event\":\"vo-configured\"") != std::string::npos ||
+         (line.find("\"event\":\"property-change\"") != std::string::npos &&
+          line.find("\"name\":\"vo-configured\"") != std::string::npos)) &&
+        line.find("\"data\":true") != std::string::npos) {
+      if (!voReady) logInfo("mpv vo-configured; query display-names");
+      voReady = true;
+      send(R"({"command":["get_property","display-names"],"request_id":100})");
+      lastVoQueryAt = fq::nowSeconds();
+    }
+    if (line.find("\"name\":\"fullscreen\"") != std::string::npos &&
+        line.find("\"data\":true") != std::string::npos && !fsReady) {
+      fsReady = true;
+      logInfo("mpv fullscreen confirmed by property at %.2fs", fq::nowSeconds() - startAt);
+    }
+    if (line.find("\"request_id\":100") != std::string::npos) {
+      const bool has = line.find("\"DSI-1\"") != std::string::npos;
+      if (has && !displayReady) {
+        displayReady = true;
+        logInfo("mpv display-names includes DSI-1; request fullscreen");
+        requestFullscreen();
+      } else if (!has) {
+        logInfo("mpv display-names without DSI-1: %s", line.c_str());
+      }
+    }
+    if (line.find("\"request_id\":101") != std::string::npos) {
+      if (line.find("\"data\":true") != std::string::npos) {
+        fsReady = true;
+        logInfo("mpv fullscreen confirmed at %.2fs", fq::nowSeconds() - startAt);
+      }
     }
     if (line.find("\"name\":\"eof-reached\"") != std::string::npos) {
       if (line.find("\"data\":true") != std::string::npos) {

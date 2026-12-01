@@ -81,6 +81,14 @@ bool wlEnvAvailable() {
 WlView::~WlView() { shutdown(); }
 
 void WlView::shutdown() {
+  if (hideBuf_) {
+    wl_buffer_destroy(hideBuf_);
+    hideBuf_ = nullptr;
+  }
+  if (hideData_) {
+    munmap(hideData_, (size_t)bufW_ * (size_t)bufH_ * 4u);
+    hideData_ = nullptr;
+  }
   for (size_t i = 0; i < buffers_.size(); ++i) {
     if (buffers_[i]) wl_buffer_destroy(buffers_[i]);
     if (bufferData_[i]) munmap(bufferData_[i], (size_t)bufW_ * (size_t)bufH_ * 4u);
@@ -191,10 +199,37 @@ bool WlView::createBuffers(int w, int h) {
     buffers_[(size_t)i] = buf;
     bufferData_[(size_t)i] = data;
   }
+
+  // 一块全透明缓冲，隐藏上屏时贴它（见 setVisible）。只分配一次、内容清 0。
+  {
+    int fd = createShmFd(size);
+    if (fd < 0) {
+      err_ = "shm fd create failed (hide)";
+      return false;
+    }
+    void* data = mmap(nullptr, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (data == MAP_FAILED) {
+      close(fd);
+      err_ = "shm mmap failed (hide)";
+      return false;
+    }
+    std::memset(data, 0, (size_t)size);
+    wl_shm_pool* pool = wl_shm_create_pool(shm_, fd, size);
+    hideBuf_ = wl_shm_pool_create_buffer(pool, 0, w, h, stride, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    close(fd);
+    if (!hideBuf_) {
+      munmap(data, (size_t)size);
+      err_ = "wl_shm_pool_create_buffer failed (hide)";
+      return false;
+    }
+    hideData_ = data;
+  }
   return true;
 }
 
 bool WlView::init(int w, int h, const char* title, int outputIndex) {
+  outIndex_ = outputIndex;
   if (!connectDisplay()) {
     logError("wlview: %s", err_.c_str());
     return false;
@@ -254,8 +289,28 @@ bool WlView::init(int w, int h, const char* title, int outputIndex) {
   return true;
 }
 
+void WlView::setVisible(bool v) {
+  if (!ok_ || closed_) return;
+  logInfo("wlview[%d]::setVisible(%d)", outIndex_, v ? 1 : 0);
+  visible_ = v;
+  if (!v) {
+    // 不能 attach(NULL)：Weston 会把无缓冲的全屏层当成遮挡物，
+    // 底下 mpv 的 dmabuf 视频层不再合成，用户看到的就是整屏黑。
+    // 贴一块 ARGB=0 的全尺寸缓冲，让它"在但是全透明"。
+    if (hideBuf_) {
+      wl_surface_attach(surface_, hideBuf_, 0, 0);
+      wl_surface_damage_buffer(surface_, 0, 0, bufW_, bufH_);
+    } else {
+      wl_surface_attach(surface_, nullptr, 0, 0);
+    }
+    wl_surface_commit(surface_);
+    wl_display_flush(display_);
+  }
+}
+
 bool WlView::present(const void* argb, int w, int h) {
   if (!ok_ || closed_) return false;
+  if (!visible_) return true;
   if (w != bufW_ || h != bufH_) return false;
 
   int slot = -1;

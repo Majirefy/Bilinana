@@ -37,6 +37,8 @@ class WlView {
 
   // 把 ARGB8888（小端即 BGRA 字节序）像素贴到屏幕。
   bool present(const void* argb, int w, int h);
+  // 上屏被 mpv 全屏窗口遮住时隐藏这层，避免残留的预览帧盖住视频。
+  void setVisible(bool v);
   int width() const { return bufW_; }
   int height() const { return bufH_; }
 
@@ -57,6 +59,8 @@ class WlView {
   bool createBuffers(int w, int h);
   void applyPendingSize();
   wl_buffer* acquireBuffer();
+  bool visible_ = true;
+  int outIndex_ = -1;
 
   wl_display* display_ = nullptr;
   wl_registry* registry_ = nullptr;
@@ -70,6 +74,11 @@ class WlView {
   std::vector<wl_output*> outputs_;
   std::vector<wl_buffer*> buffers_;
   std::vector<void*> bufferData_;
+  // 全透明"占位"缓冲：隐藏上屏时贴它，而不是 attach(NULL)。
+  // attach(NULL) 会让 Weston 14 把这一层当作无缓冲的遮挡物，底下 mpv 的
+  // dmabuf 视频层不再被合成，屏幕就只剩背景黑。
+  wl_buffer* hideBuf_ = nullptr;
+  void* hideData_ = nullptr;
   uint8_t busy_[2] = {0, 0};  // 0=空闲 1=合成器持有
   int bufW_ = 0, bufH_ = 0;
   int pendingW_ = 0, pendingH_ = 0;

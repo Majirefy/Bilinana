@@ -111,6 +111,7 @@ class Platform {
   // 渲染：begin() 把 target 切到离屏画布并清屏；end() 贴两屏并 present
   void begin();
   void end();
+  void setTopVisible(bool v);
 
   SDL_Renderer* renderer() const { return renderer_; }
   SDL_Texture* canvas() const { return canvas_; }

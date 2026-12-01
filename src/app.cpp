@@ -1,6 +1,7 @@
 #include <cstring>
 // bili-rg-ds-plus —— 双屏壳：左/上屏视频，右/下屏浏览与播放控制台
 #include "app.h"
+#include "core.h"
 #include "danmaku.h"
 #include "volume.h"
 #include "quality.h"
@@ -625,6 +626,28 @@ void drawTop(App& app) {
   drawKeycap(c, bx2, by, "B");
   int bw2 = std::max(30, c.measure("B", 15) + 16);
   c.text("返回", bx2 + bw2 + 8, by + 4, theme::TEXT_DIM, 14);
+
+  // 播放页：mpv 窗口尚未出首帧时，上屏保持 loading，避免黑屏/窗口闪跳。
+  if (app.page == Page::Player && !app.vid.firstFrame) {
+    c.rect(SDL_Rect{0, 0, W, PANEL}, SDL_Color{0, 0, 0, 120});
+    if (!app.vidErr.empty()) {
+      c.textCenter("播放失败", W / 2, PANEL / 2 - 44, theme::ERR, 26);
+      c.textCenter(app.vidErr, W / 2, PANEL / 2 + 2, theme::TEXT_DIM, 18);
+    } else {
+      const double a = app.now * 4.0;
+      const int cx = W / 2, cy = PANEL / 2 - 18, r = 26;
+      for (int i = 0; i < 12; ++i) {
+        double t0 = a + i * 6.2831853 / 12.0;
+        double t1 = t0 + 6.2831853 / 12.0 * 0.62;
+        c.line(cx + (int)(std::cos(t0) * r), cy + (int)(std::sin(t0) * r),
+               cx + (int)(std::cos(t1) * r), cy + (int)(std::sin(t1) * r), 4,
+               i < 4 ? theme::ACCENT : theme::withAlpha(theme::ACCENT, 70));
+      }
+      c.textCenter(app.playLoading ? "正在获取播放地址…" : "正在加载视频…", W / 2, PANEL / 2 + 26,
+                   theme::TEXT, 22);
+      c.textCenter("HDR / 4K 首帧会稍慢，请稍候", W / 2, PANEL / 2 + 62, theme::TEXT_FAINT, 15);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- 左栏
@@ -1117,7 +1140,7 @@ std::vector<SettingRow> settingRows(App& app) {
       {"弹幕区域", area, false},
       {"播放器内核", "内置 libmpv（rkmpp 零拷贝）", false},
       {"封面缓存", "1800 张 / 120 MB", false},
-      {"关于 BiliRGDSPlus", "0.9.30 · 双屏版", false},
+      {"关于 BiliRGDSPlus", "0.9.44 · 双屏版", false},
   };
 }
 
@@ -5146,6 +5169,8 @@ void startVideo(App& app, const PlayInfo& info, double startPos) {
   fq::logInfo("play frame-url=%s", info.videoUrl.c_str());
   if (headlessVideo()) {
     app.vidReady = true;
+    app.vid.firstFrame = true;
+    app.vid.fsReady = true;
     app.playing = true;
     app.pos = app.demoPos > 0 ? app.demoPos : startPos;
     app.notify("演示模式：跳过 mpv（headless）");
@@ -5266,8 +5291,17 @@ void loadPlay(App& app) {
   const std::string bvid = app.cur.bvid;
   const long long cid = app.cur.cid;
   const long long epId = app.detail.epId;
-  const int qn = qnForQuality(app.quality);
-  const bool autoQ = app.quality == 5;
+  int qn = qnForQuality(app.quality);
+  bool autoQ = app.quality == 5;
+  // 4K 解码+封面/弹幕内存峰值会触发 OOM（曾把 Weston 杀掉）。可用内存不足时
+  // 直接降到 1080P60，避免“播 4K 把整机搞挂”。
+  long readMemAvailableMB();
+  const long memMb = readMemAvailableMB();
+  if (qn >= 120 && memMb > 0 && memMb < 350) {
+    qn = 116;
+    autoQ = false;
+    fq::logInfo("playurl memory guard: avail=%ldM < 350M, cap at 1080P60", memMb);
+  }
   app.tasks.post([&app, gen, auth, bvid, cid, epId, pgc, qn, autoQ, startPos] {
     PlayInfo info;
     std::string err;
@@ -5831,6 +5865,8 @@ void tick(App& app, double dt) {
       app.playing = false;
     }
   }
+  // 详情/播放地址还在路上时保持重绘，否则 loading 圈只转半圈就停住。
+  if (app.page == Page::Player && (app.detail.loading || app.playLoading)) app.dirty = true;
   if (app.toastOn()) app.dirty = true;
   pollLogin(app);
 }
@@ -6182,9 +6218,32 @@ void render(App& app) {
   Canvas& c = app.canvas;
   c.fill(theme::BG);
   // 上屏已经被 mpv 视频占满时不再重复绘制预览，省掉一整块 1024×768 合成。
-  const bool videoOnTop = (app.page == Page::Live && app.liveVideoStarted) ||
-                          (app.page == Page::Player && app.vid.active());
-  if (!videoOnTop) drawTop(app);
+  // 续播（IPC seek）时 firstFrame 有时不会再次置位，但 mpv 已经在出画；
+  // 只要播放器进程还活着且不在加载态，就让视频窗口接管上屏。
+  // 注意：点播必须等 firstFrame 再隐藏上屏。mpv 从窗口起播、首帧到达前的窗口是纯黑，
+  // 这时把应用表面藏掉，用户看到的就是一块黑屏（网络慢时能黑十几秒）。
+  const bool videoOnTop =
+      (app.page == Page::Live && app.liveVideoStarted) ||
+      (app.page == Page::Player && !headlessVideo() && app.playing && !app.playLoading &&
+       app.vid.active() && app.vid.firstFrame);
+  {
+    static int lastVot = -1;
+    int vot = videoOnTop ? 1 : 0;
+    if (vot != lastVot) {
+      lastVot = vot;
+      fq::logInfo("videoOnTop=%d page=%d playing=%d loading=%d active=%d headless=%d firstFrame=%d",
+              vot, (int)app.page, app.playing ? 1 : 0, app.playLoading ? 1 : 0,
+              app.vid.active() ? 1 : 0, headlessVideo() ? 1 : 0, app.vid.firstFrame ? 1 : 0);
+    }
+  }
+  if (videoOnTop) {
+    // 上屏这层 wl_shm 表面会保留最后一次预览帧；mpv 全屏窗口在它下面时，
+    // 不隐藏就会一直看到封面/加载动画，误以为视频没出来。
+    if (!app.topHidden) { app.plat.setTopVisible(false); app.topHidden = true; }
+  } else {
+    if (app.topHidden) { app.plat.setTopVisible(true); app.topHidden = false; }
+    drawTop(app);
+  }
 
   if (app.page == Page::Live) {
     drawLiveBottom(app);
