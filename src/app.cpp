@@ -1157,7 +1157,7 @@ std::vector<SettingRow> settingRows(App& app) {
 void drawSettingsAccount(App& app, const SDL_Rect& r) {
   Canvas& c = app.canvas;
   c.roundRect(r, 18, theme::SURFACE);
-  c.circle(r.x + 52, r.y + 59, 38, theme::SURFACE3);
+  c.circle(r.x + 56, r.y + 59, 38, theme::SURFACE3);
   Card avatar;
   avatar.face = app.me.face;
   SDL_Texture* face = app.me.logged ? faceTextureFor(app, avatar) : nullptr;
