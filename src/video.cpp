@@ -57,6 +57,11 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
   paused = false;
   firstFrame = false;
   fsReady = false;
+  audioAdded = false;
+  fileLoaded = false;
+  pendingAudio = audioUrl;
+  pendingSub.clear();
+  pendingSeek = startPos > 0.2 ? startPos : 0;
   pos = startPos > 0 ? startPos : 0;
   if (!drm) {
     err = "no display";
@@ -128,24 +133,12 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
     stop();
     return false;
   }
-  if (!audioUrl.empty()) {
-    // Bilibili DASH: video and audio are separate .m4s streams. --audio-file set as
-    // an option is not a list option we can set before load; add it as a track.
-    const char* add[] = {"audio-add", audioUrl.c_str(), "select", nullptr};
-    int ar = mpv_command(mpv, add);
-    fq::logInfo("libmpv audio-add=%d (%s)", ar, ar < 0 ? mpv_error_string(ar) : "ok");
-  }
-  if (!subFile.empty()) addSubtitle(subFile);
+  // Bilibili DASH audio is a separate .m4s; wait for MPV_EVENT_FILE_LOADED in
+  // poll() before audio-add. mpv rejects the command while loadfile is in flight
+  // (this was the "some videos are silent" race).
+  if (!subFile.empty()) pendingSub = subFile;
   fsReady = true;
   drm->setVideoActive(true);
-  if (startPos > 0.2) {
-    double p = startPos;
-    const char* seek[] = {"seek", nullptr, "absolute", "exact", nullptr};
-    char buf[32];
-    snprintf(buf, sizeof buf, "%.3f", p);
-    seek[1] = buf;
-    mpv_command(mpv, seek);
-  }
   mpv_set_property_string(mpv, "pause", "no");
   fq::logInfo("libmpv start url=%s audio=%d ca=%d", videoUrl.c_str(), !audioUrl.empty(),
               access(ca.c_str(), R_OK) == 0);
@@ -164,6 +157,11 @@ void VideoPlayer::stop() {
   paused = true;
   firstFrame = false;
   fsReady = false;
+  audioAdded = false;
+  fileLoaded = false;
+  pendingAudio.clear();
+  pendingSub.clear();
+  pendingSeek = 0;
   if (drm) drm->setVideoActive(false);
 }
 
@@ -193,6 +191,7 @@ void VideoPlayer::setSpeed(double speed) {
 
 bool VideoPlayer::addSubtitle(const std::string& file) {
   if (!mpv) return false;
+  if (!fileLoaded) { pendingSub = file; return true; }
   const char* cmd[] = {"sub-add", file.c_str(), "select", nullptr};
   int r = mpv_command(mpv, cmd);
   if (r < 0) {
@@ -229,6 +228,29 @@ void VideoPlayer::poll() {
     if (e->event_id == MPV_EVENT_END_FILE) {
       ended = true;
       break;
+    }
+    if (e->event_id == MPV_EVENT_FILE_LOADED) {
+      fileLoaded = true;
+      if (!audioAdded && !pendingAudio.empty()) {
+        const char* add[] = {"audio-add", pendingAudio.c_str(), "select", nullptr};
+        int ar = mpv_command(mpv, add);
+        fq::logInfo("libmpv audio-add=%d (%s)", ar, ar < 0 ? mpv_error_string(ar) : "ok");
+        if (ar >= 0) audioAdded = true;
+      }
+      if (!pendingSub.empty()) {
+        std::string f = pendingSub;
+        pendingSub.clear();
+        addSubtitle(f);
+      }
+      if (pendingSeek > 0.2) {
+        char buf[32];
+        snprintf(buf, sizeof buf, "%.3f", pendingSeek);
+        const char* seek[] = {"seek", buf, "absolute", "exact", nullptr};
+        int sr = mpv_command(mpv, seek);
+        fq::logInfo("libmpv seek %.1f -> %d", pendingSeek, sr);
+        pendingSeek = 0;
+      }
+      continue;
     }
     if (e->event_id != MPV_EVENT_PROPERTY_CHANGE || !e->data) continue;
     auto* p = static_cast<mpv_event_property*>(e->data);

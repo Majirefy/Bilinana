@@ -28,6 +28,11 @@ struct VideoPlayer {
   bool firstFrame = false;
   bool fsReady = false;
   bool subAdded = false;
+  std::string pendingAudio;
+  std::string pendingSub;
+  double pendingSeek = 0;
+  bool audioAdded = false;
+  bool fileLoaded = false;
   std::string err;
 
   void setDisplay(BananaDrm* d) { drm = d; }

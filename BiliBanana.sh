@@ -10,6 +10,7 @@ cd /data/bili-test/prebuilt || exit 1
 export BILIRGDS_ROOT=$PWD
 export BILIRGDS_DATA=$PWD/data
 export BILIRGDS_CACHE=$PWD/cache
+export BILIRGDS_SOFT_DECODE=1
 export FONTCONFIG_FILE=/data/bili-test/fonts.conf
 export LD_LIBRARY_PATH=/data/bili-test/prebuilt/mpv/lib:/data/bili-test/ass-libs:/data/bili-test/stubs
 exec ./bili-banana >> /data/bili-test/bili-banana.log 2>&1

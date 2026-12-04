@@ -213,7 +213,19 @@ bool parsePlayData(const Json& d, int qn, bool autoBitrate, PlayInfo& out, std::
     // RK3568 的 MPP：HEVC 硬解效率最好，AVC 次之，AV1 没有硬解。
     // 先按分辨率档位取不超过目标的最高 qn，再在同档内选最适合硬解的编码：
     // HEVC 8-bit > HEVC 10-bit > AVC > AV1。只有全部是 AV1 时才退回 AV1。
-    auto codecScore = [](int codec, const std::string& codecs) -> int {
+    const bool softDecode = getenv("BILIRGDS_SOFT_DECODE") != nullptr;
+    auto codecScore = [softDecode](int codec, const std::string& codecs) -> int {
+      if (softDecode) {
+        // BananaOS: no V4L2/MPP; H.264 software decode is much cheaper than HEVC.
+        if (codec == 7) return 100;   // AVC
+        if (codec == 12) {
+          if (codecs.find("hvc1.2") != std::string::npos ||
+              codecs.find("hev1.2") != std::string::npos) return 40;  // Main10
+          return 60;
+        }
+        if (codec == 13) return 10;   // AV1
+        return 0;
+      }
       if (codec == 12) {  // HEVC
         if (codecs.find("hvc1.2") != std::string::npos ||
             codecs.find("hev1.2") != std::string::npos) return 90;  // Main10
