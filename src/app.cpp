@@ -178,10 +178,10 @@ std::string fmtTime(double sec) {
 }
 
 void focusRing(Canvas& c, const SDL_Rect& r, int radius) {
-  SDL_Rect o{r.x - 5, r.y - 5, r.w + 10, r.h + 10};
-  c.roundRectOutline(o, radius + 5, 5, SDL_Color{0, 0, 0, 190});
-  c.roundRectOutline(o, radius + 5, 2, SDL_Color{255, 255, 255, 235});
-  c.roundRectOutline(r, radius, 2, theme::ACCENT);
+  // One clean pink rounded frame, matching the selected-card language; no
+  // black/white halo. 3 px keeps the 38 px settings rows inside their 44 px pitch.
+  SDL_Rect o{r.x - 3, r.y - 3, r.w + 6, r.h + 6};
+  c.roundRectOutline(o, radius + 3, 3, theme::ACCENT);
 }
 
 void drawCoverArt(Canvas& c, const SDL_Rect& r, const std::string& title, int seed, bool big) {
