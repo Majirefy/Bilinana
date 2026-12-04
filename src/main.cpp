@@ -219,6 +219,9 @@ int main(int argc, char** argv) {
       } else if (p == Page::Dynamic) {
         app.dynFocus = startFocus;
         app.zone = Zone::DynamicFeed;
+      } else if (p == Page::Settings) {
+        app.settingsRow = startFocus;
+        app.zone = Zone::SettingsRows;
       }
     }
   }

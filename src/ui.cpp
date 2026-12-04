@@ -461,6 +461,16 @@ void Canvas::roundRectOutline(const SDL_Rect& r, int radius, int thick, SDL_Colo
     SDL_Rect bot{r.x + rad, r.y + r.h - 1 - inset, r.w - 2 * rad, 1};
     SDL_RenderFillRect(ren_, &top);
     SDL_RenderFillRect(ren_, &bot);
+    // The straight left/right sides between the two corner arcs. Without
+    // these the outline is broken whenever radius < height/2 (e.g. settings
+    // rows: 38 px tall, 14 px radius).
+    int sy0 = r.y + rad, sy1 = r.y + r.h - rad;
+    if (sy1 > sy0) {
+      SDL_Rect left{r.x + inset, sy0, 1, sy1 - sy0};
+      SDL_Rect right{r.x + r.w - 1 - inset, sy0, 1, sy1 - sy0};
+      SDL_RenderFillRect(ren_, &left);
+      SDL_RenderFillRect(ren_, &right);
+    }
     for (int i = 0; i < rad; ++i) {
       double dy = rad - i - 0.5;
       int dx = rad - static_cast<int>(std::lround(std::sqrt(static_cast<double>(rad * rad) - dy * dy)));
