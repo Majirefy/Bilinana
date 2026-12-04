@@ -582,6 +582,24 @@ void Canvas::gradientV(const SDL_Rect& r, SDL_Color top, SDL_Color bottom) {
   }
 }
 
+void Canvas::gradientVTop(const SDL_Rect& r, int radius, SDL_Color top, SDL_Color bottom) {
+  if (r.w <= 0 || r.h <= 0) return;
+  SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+  int rad = std::min(radius, std::min(r.w / 2, r.h / 2));
+  for (int y = 0; y < r.h; ++y) {
+    int dx = 0;
+    if (rad > 0 && y < rad) {
+      double dy = rad - y - 0.5;
+      dx = rad - static_cast<int>(std::lround(std::sqrt(double(rad * rad) - dy * dy)));
+    }
+    float t = r.h > 1 ? static_cast<float>(y) / static_cast<float>(r.h - 1) : 0.f;
+    SDL_Color c = theme::mix(top, bottom, t);
+    SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, c.a);
+    SDL_Rect row{r.x + dx, r.y + y, r.w - 2 * dx, 1};
+    SDL_RenderFillRect(ren_, &row);
+  }
+}
+
 void Canvas::fadeEdges(const SDL_Rect& r, int topH, int botH, SDL_Color base) {
   if (r.w <= 0 || r.h <= 0) return;
   SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);

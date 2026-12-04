@@ -187,7 +187,7 @@ void focusRing(Canvas& c, const SDL_Rect& r, int radius) {
 void drawCoverArt(Canvas& c, const SDL_Rect& r, const std::string& title, int seed, bool big) {
   SDL_Color a = hsv(static_cast<float>(seed) * 47.f + 190.f, 0.58f, big ? 0.52f : 0.48f);
   SDL_Color b = hsv(static_cast<float>(seed) * 47.f + 280.f, 0.70f, 0.17f);
-  c.gradientV(r, a, b);
+  c.gradientVTop(r, big ? 18 : 16, a, b);
 
   const int cx = r.x + r.w * 3 / 4;
   const int cy = r.y + r.h / 4;
@@ -910,7 +910,7 @@ void drawHome(App& app) {
 std::vector<SDL_Rect> hotChipRects(App& app) {
   std::vector<SDL_Rect> out;
   int x = CONTENT_X;
-  int y = PANEL + APPBAR_H + 112;
+  int y = PANEL + APPBAR_H + 140;
   for (const auto& w : hotWords()) {
     int cw = app.canvas.measure(w, 19) + 34;
     if (x + cw > W - PAD) {

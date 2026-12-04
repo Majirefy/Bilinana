@@ -89,6 +89,8 @@ class Canvas {
 
   // 垂直线性渐变（顶部色 → 底部色），用于 hero 卡与歌词遮罩
   void gradientV(const SDL_Rect& r, SDL_Color top, SDL_Color bottom);
+  // Top corners rounded, bottom square (card thumbnails).
+  void gradientVTop(const SDL_Rect& r, int radius, SDL_Color top, SDL_Color bottom);
   // 从中心向外渐隐的遮罩（下屏歌词上下边缘）
   void fadeEdges(const SDL_Rect& r, int topH, int botH, SDL_Color base);
 
