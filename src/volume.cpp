@@ -21,7 +21,15 @@ int parsePercent(const char* line) {
 }  // namespace
 
 int systemVolume() {
-  FILE* fp = popen("/usr/bin/amixer -M sget Master 2>/dev/null", "r");
+  // BananaOS: /usr/libexec/banana/volume knows the card that plays (rk817 or aw88166)
+  // and the right control/curve. It is what bananad's volume keys use.
+  FILE* fp = popen("/usr/libexec/banana/volume get 2>/dev/null", "r");
+  if (fp) {
+    int v = -1;
+    if (std::fscanf(fp, "%d", &v) == 1 && v >= 0 && v <= 100) { pclose(fp); return v; }
+    pclose(fp);
+  }
+  fp = popen("/usr/bin/amixer -M sget Master 2>/dev/null", "r");
   if (!fp) return -1;
   char line[256];
   int pct = -1;
@@ -37,9 +45,12 @@ int systemVolume() {
 
 int setSystemVolume(int volume) {
   volume = std::clamp(volume, 0, 100);
-  char cmd[128];
-  std::snprintf(cmd, sizeof(cmd), "/usr/bin/amixer -M sset Master %d%% unmute >/dev/null 2>&1", volume);
-  if (std::system(cmd) != 0) return -1;
+  char cmd[160];
+  std::snprintf(cmd, sizeof(cmd), "/usr/libexec/banana/volume set %d >/dev/null 2>&1", volume);
+  if (std::system(cmd) != 0) {
+    std::snprintf(cmd, sizeof(cmd), "/usr/bin/amixer -M sset Master %d%% unmute >/dev/null 2>&1", volume);
+    if (std::system(cmd) != 0) return -1;
+  }
   return systemVolume();
 }
 

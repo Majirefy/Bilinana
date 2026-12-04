@@ -73,6 +73,8 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
   setStr(mpv, "ao", "alsa");
   setStr(mpv, "hwdec", "no");
   setStr(mpv, "terminal", "no");
+  setStr(mpv, "log-file", "/data/bili-test/mpv.log");
+  setStr(mpv, "msg-level", "ao=v,ao/alsa=v");
   setStr(mpv, "keepaspect", "yes");
   setStr(mpv, "panscan", "0");
   setStr(mpv, "cache", "yes");
@@ -84,7 +86,6 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
          "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
   std::string ca = paths.assets + "/ca.pem";
   if (access(ca.c_str(), R_OK) == 0) setStr(mpv, "tls-ca-file", ca);
-  if (!audioUrl.empty()) setStr(mpv, "audio-file", audioUrl);
   if (rotate != 0) {
     char b[32];
     snprintf(b, sizeof b, "%d", rotate);
@@ -121,6 +122,13 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
     if (outErr) *outErr = err;
     stop();
     return false;
+  }
+  if (!audioUrl.empty()) {
+    // Bilibili DASH: video and audio are separate .m4s streams. --audio-file set as
+    // an option is not a list option we can set before load; add it as a track.
+    const char* add[] = {"audio-add", audioUrl.c_str(), "select", nullptr};
+    int ar = mpv_command(mpv, add);
+    fq::logInfo("libmpv audio-add=%d (%s)", ar, ar < 0 ? mpv_error_string(ar) : "ok");
   }
   fsReady = true;
   drm->setVideoActive(true);

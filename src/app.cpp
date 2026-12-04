@@ -5754,6 +5754,20 @@ void tick(App& app, double dt) {
   ensureWindow(app);
   pumpMeta(app);
 
+  // Physical volume keys are handled by bananad. Follow its level so the on-screen
+  // volume bar stays in sync (the old code only read the stock Master control).
+  {
+    static double lastVolPoll = 0;
+    if (app.now - lastVolPoll > 0.5) {
+      lastVolPoll = app.now;
+      int v = systemVolume();
+      if (v >= 0 && v != app.volume) {
+        app.volume = v;
+        app.dirty = true;
+      }
+    }
+  }
+
   // 番剧/影视聚焦预览：按 season 拉 evaluate，缓存起来，切焦点立即换文案。
   {
     Card hero = heroOf(app);
