@@ -236,6 +236,16 @@ std::vector<std::pair<bool, std::string>> Canvas::splitEmoji(const std::string& 
 int Canvas::measure(const std::string& utf8, int size) {
   TTF_Font* f = fontAt(size);
   if (!f || utf8.empty()) return 0;
+  // Text metrics are queried many times per frame (centering, ellipsis,
+  // wrapping). TTF_SizeUTF8 is not cheap for CJK; cache the result by
+  // string+size. The card titles/meta are stable while scrolling.
+  std::string key;
+  key.reserve(utf8.size() + 8);
+  key += std::to_string(size);
+  key.push_back('\x1f');
+  key += utf8;
+  auto it = measureCache_.find(key);
+  if (it != measureCache_.end()) return it->second;
   auto runs = splitEmoji(utf8, false);
   int total = 0;
   for (const auto& r : runs) {
@@ -246,6 +256,8 @@ int Canvas::measure(const std::string& utf8, int size) {
       if (TTF_SizeUTF8(f, r.second.c_str(), &w, &h) == 0) total += w;
     }
   }
+  if (measureCache_.size() > 4096) measureCache_.clear();
+  measureCache_[key] = total;
   return total;
 }
 
@@ -932,6 +944,15 @@ void Canvas::drawCache(int x, int y) {
   SDL_Rect src{0, 0, cacheW_, cacheH_};
   SDL_Rect dst{x, y, cacheW_, cacheH_};
   SDL_RenderCopy(ren_, cache_, &src, &dst);
+}
+
+void Canvas::drawCacheOpaque(int x, int y) {
+  if (!ren_ || !cache_) return;
+  SDL_SetTextureBlendMode(cache_, SDL_BLENDMODE_NONE);
+  SDL_Rect src{0, 0, cacheW_, cacheH_};
+  SDL_Rect dst{x, y, cacheW_, cacheH_};
+  SDL_RenderCopy(ren_, cache_, &src, &dst);
+  SDL_SetTextureBlendMode(cache_, SDL_BLENDMODE_BLEND);
 }
 
 void Canvas::drawCacheRotated(int cx, int cy, double angle) {

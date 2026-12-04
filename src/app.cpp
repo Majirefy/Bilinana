@@ -893,13 +893,60 @@ void drawHome(App& app) {
     }
     return;
   }
+  // Cache the whole card strip. During a swipe only this texture is offset;
+  // redrawing 9-12 cards (textures, text, pink focus ring) costs ~37 ms on the
+  // RK3568, while blitting the cached strip costs a couple of ms.
+  static SDL_Texture* strip = nullptr;
+  static int stripW = 0, stripH = 0;
+  static std::string stripKey;
+  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  int contentH = rows * (CARD_H + GAP_Y) + 12;
+  std::string key = std::to_string(app.homeTab) + "|" +
+                    std::to_string(app.zone == Zone::Grid ? app.gridFocus : -1);
+  for (const auto& card : list) {
+    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
+           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
+           "|" + card.face + "|" + card.desc;
+    if (!card.cover.empty() &&
+        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
+  }
+  int sw = CONTENT_W + 12;
+  bool rebuild = key != stripKey || !strip || stripW != sw || stripH != contentH;
+  if (rebuild) {
+    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
+    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
+    if (strip) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), strip);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        int row = i / COLS, col = i % COLS;
+        int x = 6 + col * (CARD_W + GAP_X);
+        int y = 6 + row * (CARD_H + GAP_Y);
+        drawCard(app, list[i], x, y, app.zone == Zone::Grid && app.gridFocus == i);
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      stripW = sw;
+      stripH = contentH;
+      stripKey = key;
+    }
+  }
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
-  for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-    int row = i / COLS, col = i % COLS;
-    int x = CONTENT_X + col * (CARD_W + GAP_X);
-    int y = HOME_TOP - app.gridScroll + row * (CARD_H + GAP_Y);
-    if (y + CARD_H < HOME_TOP || y > BOTTOM) continue;
-    drawCard(app, list[i], x, y, app.zone == Zone::Grid && app.gridFocus == i);
+  if (strip) {
+    int viewH = BOTTOM - HOME_TOP;
+    int srcY = std::clamp(app.gridScroll, 0, std::max(0, stripH - 1));
+    int h = std::min(viewH, stripH - srcY);
+    if (h > 0) {
+      SDL_Rect src{0, srcY, sw, h};
+      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, sw, h};
+      SDL_RenderCopy(c.renderer(), strip, &src, &dst);
+    }
   }
   if (app.feedLoadingMore[app.homeTab]) {
     SDL_Rect pill{W / 2 - 70, BOTTOM - 46, 140, 34};
@@ -6367,6 +6414,8 @@ void handleInput(App& app, InputState& in) {
 
 void render(App& app) {
   Canvas& c = app.canvas;
+  const bool prof = getenv("BILIRGDS_PROFILE") != nullptr;
+  double pt0 = fq::nowSeconds();
   c.fill(theme::BG);
   // 上屏已经被 mpv 视频占满时不再重复绘制预览，省掉一整块 1024×768 合成。
   // 续播（IPC seek）时 firstFrame 有时不会再次置位，但 mpv 已经在出画；
@@ -6387,29 +6436,70 @@ void render(App& app) {
               app.vid.active() ? 1 : 0, headlessVideo() ? 1 : 0, app.vid.firstFrame ? 1 : 0);
     }
   }
+  double pt1 = fq::nowSeconds();
   if (videoOnTop) {
     // 上屏这层 wl_shm 表面会保留最后一次预览帧；mpv 全屏窗口在它下面时，
     // 不隐藏就会一直看到封面/加载动画，误以为视频没出来。
     if (!app.topHidden) { app.plat.setTopVisible(false); app.topHidden = true; }
   } else {
     if (app.topHidden) { app.plat.setTopVisible(true); app.topHidden = false; }
-    drawTop(app);
+    // The top preview is static while the bottom grid is scrolling. Cache the
+    // whole 1024x768 preview and only recompute it when the hero card (or its
+    // meta/quality) changes; the software alpha blends in drawTop otherwise
+    // cost ~150 ms on RK3568.
+    static std::string topKey;
+    std::string key = std::to_string(static_cast<int>(app.page));
+    if (app.page == Page::Settings) {
+      key += "|s|" + app.me.name + "|" + app.me.face;
+    } else {
+      Card hc = heroOf(app);
+      key += "|" + hc.bvid + "|" + hc.cover + "|" + hc.title + "|" + hc.up + "|" +
+             hc.face + "|" + std::to_string(hc.play) + "|" + std::to_string(hc.danmaku) +
+             "|" + hc.meta + "|" + hc.desc + "|" + hc.tname + "|" +
+             std::to_string(app.quality);
+      auto mi = app.meta.find(hc.bvid);
+      if (mi != app.meta.end() && mi->second.ok) {
+        key += "|" + mi->second.data.desc;
+        for (const auto& tag : mi->second.data.tags) key += "|" + tag;
+      }
+      key += "|" + app.previewDesc;
+      if (!hc.cover.empty() &&
+          fileReadable(coverVariantPath(app.paths, hc.cover, 1280, 720))) key += "|R";
+    }
+    if (key != topKey || !c.cacheMatches(W, PANEL)) {
+      c.beginCache(W, PANEL);
+      drawTop(app);
+      c.endCache();
+      topKey = key;
+    }
+    c.drawCacheOpaque(0, 0);
   }
+  double pt2 = fq::nowSeconds();
 
   if (app.page == Page::Live) {
     drawLiveBottom(app);
   } else if (app.page == Page::Player) {
     drawPlayer(app);
   } else {
+    double s0 = prof ? fq::nowSeconds() : 0;
     drawRail(app);
+    double s1 = prof ? fq::nowSeconds() : 0;
     drawAppBar(app);
+    double s2 = prof ? fq::nowSeconds() : 0;
     switch (app.page) {
-      case Page::Home:
+      case Page::Home: {
         drawHome(app);
+        double s3 = prof ? fq::nowSeconds() : 0;
         drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"X", "刷新"}, {"Y", "搜索"},
                           {"L1/R1", "切换"}, {"START", "设置"}},
                     "BILIRGDS · 浏览");
+        if (prof) {
+          double s4 = fq::nowSeconds();
+          fq::logInfo("sub rail=%.1f appbar=%.1f home=%.1f mode=%.1f",
+                      (s1-s0)*1000, (s2-s1)*1000, (s3-s2)*1000, (s4-s3)*1000);
+        }
         break;
+      }
       case Page::Search:
         drawSearch(app);
         drawModeBar(app, {{"A", "输入/选择"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
@@ -6458,6 +6548,12 @@ void render(App& app) {
   if (app.showLogin) drawLogin(app);
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
+  if (prof) {
+    double pt3 = fq::nowSeconds();
+    fq::logInfo("profile fill=%.1f top=%.1f content=%.1f total=%.1f page=%d",
+                (pt1 - pt0) * 1000, (pt2 - pt1) * 1000, (pt3 - pt2) * 1000,
+                (pt3 - pt0) * 1000, (int)app.page);
+  }
 }
 
 }  // namespace duo

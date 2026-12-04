@@ -307,8 +307,28 @@ int main(int argc, char** argv) {
       double frameT0 = nowSeconds();
       plat.begin();
       render(app);
+      double renderEnd = nowSeconds();
       plat.end();
-      double frameMs = (nowSeconds() - frameT0) * 1000.0;
+      double frameEnd = nowSeconds();
+      double frameMs = (frameEnd - frameT0) * 1000.0;
+      double renderMs = (renderEnd - frameT0) * 1000.0;
+      double presentMs = (frameEnd - renderEnd) * 1000.0;
+      if (getenv("BILIRGDS_FPS")) {
+        static int fpsFrames = 0;
+        static double fpsAt = 0;
+        static double fpsSum = 0;
+        ++fpsFrames;
+        fpsSum += frameMs;
+        double t = nowSeconds();
+        if (fpsAt == 0) fpsAt = t;
+        if (t - fpsAt >= 1.0) {
+          logInfo("fps %.1f frame %.1fms render %.1fms present %.1fms scroll=%d", fpsFrames / (t - fpsAt),
+                  fpsSum / fpsFrames, renderMs, presentMs, app.gridScroll);
+          fpsFrames = 0;
+          fpsSum = 0;
+          fpsAt = t;
+        }
+      }
       if (frameMs > 120.0) {
         static double lastSlowLog = 0;
         if (app.now - lastSlowLog > 2.0) {

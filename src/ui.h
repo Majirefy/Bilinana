@@ -118,9 +118,11 @@ class Canvas {
   void beginCache(int w, int h);
   void endCache();
   void drawCache(int x, int y);
+  void drawCacheOpaque(int x, int y);
   // 把缓存纹理绕 (cx,cy) 旋转 angle 度后绘制（竖屏直播评论用）
   void drawCacheRotated(int cx, int cy, double angle);
   bool cacheReady() const { return cache_ != nullptr; }
+  bool cacheMatches(int w, int h) const { return cache_ && cacheW_ == w && cacheH_ == h; }
   void dropCache();
 
   SDL_Renderer* renderer() const { return ren_; }
@@ -158,6 +160,7 @@ class Canvas {
     }
   };
   std::unordered_map<TextKey, SDL_Texture*, TextKeyHash> textCache_;
+  std::unordered_map<std::string, int> measureCache_;
   std::deque<TextKey> textOrder_;
   std::unordered_map<std::string, SDL_Texture*> imageCache_;
   std::deque<std::string> imageOrder_;  // 图片 LRU：封面无限缓存会在 1GB 掌机上 OOM
