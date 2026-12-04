@@ -823,6 +823,13 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
 void drawCard(App& app, const Card& card, int x, int y, bool focused) {
   Canvas& c = app.canvas;
   SDL_Rect r{x, y, CARD_W, CARD_H};
+  // Selected card: a solid pink rounded mat under the card, so the whole
+  // selection reads as one complete rounded rectangle instead of a thin
+  // black/white/pink outline.
+  if (focused) {
+    SDL_Rect mat{r.x - 6, r.y - 6, r.w + 12, r.h + 12};
+    c.roundRect(mat, 22, theme::ACCENT);
+  }
   c.roundRect(r, 16, theme::SURFACE);
   SDL_Rect cover{x + 1, y + 1, CARD_W - 2, COVER_H};
   drawCardCover(app, cover, card, false);
@@ -845,7 +852,6 @@ void drawCard(App& app, const Card& card, int x, int y, bool focused) {
   c.paragraph(card.title, x + 12, y + COVER_H + 12, CARD_W - 24, LINE_H, theme::TEXT, 21, 2);
   c.textEllipsis(card.up + " · " + card.meta, x + 12, y + COVER_H + 12 + LINE_H * 2 + 2,
                  CARD_W - 24, theme::TEXT_FAINT, 16);
-  if (focused) focusRing(c, r, 16);
 }
 
 // ---------------------------------------------------------------- 首页
