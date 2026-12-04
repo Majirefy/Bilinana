@@ -279,7 +279,7 @@ SDL_Texture* bgTextureFor(App& app, const Card& card) {
   if (card.cover.empty()) return nullptr;
   // 上屏是 4:3，背景按容器比例中心裁切，避免把 16:9 封面拉变形
   const float aspect = float(W - 16) / float(PANEL - 16);
-  return roundedCoverTexture(app, card.cover, 24, aspect, "topbg", 1024);
+  return roundedCoverTexture(app, card.cover, 0, aspect, "topbg", 1024);
 }
 
 SDL_Texture* faceTextureFor(App& app, const Card& card) {
@@ -449,19 +449,20 @@ void drawTop(App& app) {
 
   // 背景：整块圆角封面（带不透明度）+ 暗色遮罩，封面就是上屏的“底”
   c.rect(SDL_Rect{0, 0, W, PANEL}, SDL_Color{5, 5, 8, 255});
-  SDL_Rect bgRect{8, 8, W - 16, PANEL - 16};
+  SDL_Rect bgRect{0, 0, W, PANEL};
   if (SDL_Texture* bg = bgTextureFor(app, card)) {
-    // The info screen keeps the cover sharp; its full-bleed background is the
-    // same cover downsampled and scaled back up, i.e. a cheap blur.
+    // Full-bleed background: the same cover downsampled and scaled back up,
+    // i.e. a cheap frosted-glass blur. The foreground cover stays sharp.
     c.drawImageCoverBlurred(bg, bgRect, 255);
   } else {
     c.gradientV(bgRect, theme::SURFACE2, theme::BG);
   }
-  // 遮罩压暗，保证白字可读；底部再压一层渐变托住键位提示
-  c.roundRect(bgRect, 24, theme::withAlpha(theme::BG, 132));
+  // Darken for white text, then a thin light veil so it reads frosted rather
+  // than just a dark photo; the bottom gradient still grounds the hints.
+  c.rect(bgRect, theme::withAlpha(theme::BG, 132));
+  c.rect(bgRect, theme::withAlpha(SDL_Color{235, 240, 255, 255}, 12));
   c.gradientV(SDL_Rect{bgRect.x, bgRect.y + bgRect.h / 2, bgRect.w, bgRect.h / 2},
               theme::withAlpha(theme::BG, 0), theme::withAlpha(theme::BG, 205));
-  c.roundRectOutline(bgRect, 24, 1, theme::withAlpha(theme::LINE, 170));
 
   // 品牌：使用 assets/icon-64.png（蓝色小电视 + 双屏）
   if (SDL_Texture* icon = c.image(app.paths.assets + "/icon-64.png", "app-icon", 64)) {
