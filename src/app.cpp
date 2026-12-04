@@ -460,7 +460,7 @@ void drawTop(App& app) {
   // Darken for white text, then a thin light veil so it reads frosted rather
   // than just a dark photo; the bottom gradient still grounds the hints.
   c.rect(bgRect, theme::withAlpha(theme::BG, 132));
-  c.rect(bgRect, theme::withAlpha(SDL_Color{235, 240, 255, 255}, 12));
+  c.rect(bgRect, theme::withAlpha(SDL_Color{235, 240, 255, 255}, 20));
   c.gradientV(SDL_Rect{bgRect.x, bgRect.y + bgRect.h / 2, bgRect.w, bgRect.h / 2},
               theme::withAlpha(theme::BG, 0), theme::withAlpha(theme::BG, 205));
 
