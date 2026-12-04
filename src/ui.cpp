@@ -450,38 +450,51 @@ void Canvas::roundRectTop(const SDL_Rect& r, int radius, SDL_Color c) {
 }
 
 void Canvas::roundRectOutline(const SDL_Rect& r, int radius, int thick, SDL_Color c) {
+  if (r.w <= 0 || r.h <= 0 || thick <= 0) return;
   int rad = radius;
   if (rad > r.w / 2) rad = r.w / 2;
   if (rad > r.h / 2) rad = r.h / 2;
-  SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, c.a);
-  for (int t = 0; t < thick; ++t) {
-    int inset = t;
-    // 上下两条水平线
-    SDL_Rect top{r.x + rad, r.y + inset, r.w - 2 * rad, 1};
-    SDL_Rect bot{r.x + rad, r.y + r.h - 1 - inset, r.w - 2 * rad, 1};
-    SDL_RenderFillRect(ren_, &top);
-    SDL_RenderFillRect(ren_, &bot);
-    // The straight left/right sides between the two corner arcs. Without
-    // these the outline is broken whenever radius < height/2 (e.g. settings
-    // rows: 38 px tall, 14 px radius).
-    int sy0 = r.y + rad, sy1 = r.y + r.h - rad;
-    if (sy1 > sy0) {
-      SDL_Rect left{r.x + inset, sy0, 1, sy1 - sy0};
-      SDL_Rect right{r.x + r.w - 1 - inset, sy0, 1, sy1 - sy0};
-      SDL_RenderFillRect(ren_, &left);
-      SDL_RenderFillRect(ren_, &right);
+  if (rad < 0) rad = 0;
+  const int w = r.w, h = r.h;
+  const int ix = r.x + thick, iy = r.y + thick;
+  const int iw = w - 2 * thick, ih = h - 2 * thick;
+  const int irad = std::max(0, rad - thick);
+  auto dx_at = [](int row, int height, int rr) -> int {
+    if (rr <= 0 || row < 0 || row >= height) return 0;
+    if (row < rr) {
+      double dy = rr - row - 0.5;
+      return rr - static_cast<int>(std::lround(std::sqrt(double(rr * rr) - dy * dy)));
     }
-    for (int i = 0; i < rad; ++i) {
-      double dy = rad - i - 0.5;
-      int dx = rad - static_cast<int>(std::lround(std::sqrt(static_cast<double>(rad * rad) - dy * dy)));
-      SDL_Rect lt{r.x + dx + inset, r.y + i, 1, 1};
-      SDL_Rect rt{r.x + r.w - 1 - dx - inset, r.y + i, 1, 1};
-      SDL_Rect lb{r.x + dx + inset, r.y + r.h - 1 - i, 1, 1};
-      SDL_Rect rb{r.x + r.w - 1 - dx - inset, r.y + r.h - 1 - i, 1, 1};
-      SDL_RenderFillRect(ren_, &lt);
-      SDL_RenderFillRect(ren_, &rt);
-      SDL_RenderFillRect(ren_, &lb);
-      SDL_RenderFillRect(ren_, &rb);
+    if (row >= height - rr) {
+      double dy = row - (height - rr) + 0.5;
+      return rr - static_cast<int>(std::lround(std::sqrt(double(rr * rr) - dy * dy)));
+    }
+    return 0;
+  };
+  SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, c.a);
+  // One continuous ring: for every row, fill the outer span minus the inner
+  // span. Drawing separate arcs and lines leaves 1-3 px notches where the arc's
+  // slope changes faster than one pixel per row.
+  for (int row = 0; row < h; ++row) {
+    int dxo = dx_at(row, h, rad);
+    int xo0 = r.x + dxo, xo1 = r.x + w - 1 - dxo;
+    if (xo1 < xo0) continue;
+    bool inInner = iw > 0 && ih > 0 && row >= thick && row < h - thick;
+    if (!inInner) {
+      SDL_Rect s{xo0, r.y + row, xo1 - xo0 + 1, 1};
+      SDL_RenderFillRect(ren_, &s);
+      continue;
+    }
+    int irow = row - thick;
+    int dxi = dx_at(irow, ih, irad);
+    int xi0 = ix + dxi, xi1 = ix + iw - 1 - dxi;
+    if (xi0 > xo0) {
+      SDL_Rect s{xo0, r.y + row, xi0 - xo0, 1};
+      SDL_RenderFillRect(ren_, &s);
+    }
+    if (xi1 < xo1) {
+      SDL_Rect s{xi1 + 1, r.y + row, xo1 - xi1, 1};
+      SDL_RenderFillRect(ren_, &s);
     }
   }
 }
