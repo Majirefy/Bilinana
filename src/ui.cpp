@@ -638,7 +638,7 @@ SDL_Texture* Canvas::image(const std::string& filePath, const std::string& cache
 }
 
 SDL_Texture* Canvas::imageRounded(const std::string& filePath, const std::string& cacheKey,
-                                   int maxSide, int radius, float cropAspect) {
+                                   int maxSide, int radius, float cropAspect, bool topOnly) {
   auto it = imageCache_.find(cacheKey);
   if (it != imageCache_.end()) return it->second;
   int w = 0, h = 0, comp = 0;
@@ -708,8 +708,10 @@ SDL_Texture* Canvas::imageRounded(const std::string& filePath, const std::string
   if (r > 0) {
     corner(0, 0);
     corner(tw - r, 0);
-    corner(0, th - r);
-    corner(tw - r, th - r);
+    if (!topOnly) {
+      corner(0, th - r);
+      corner(tw - r, th - r);
+    }
   }
   SDL_Texture* tex = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, tw, th);
   if (tex) {

@@ -268,7 +268,11 @@ SDL_Texture* coverTextureFor(App& app, const Card& card, bool big = false) {
     ensureImageDownload(app, card.cover, 480, 270);
     return nullptr;
   }
-  return app.canvas.image(path, "cover:" + path);
+  // Round only the top corners: the cover sits inside the card's rounded
+  // surface and meets the card body at the bottom.
+  // Render at the card's destination width so the 15 px radius here is 15 px
+  // on screen (a 480 px texture would scale the radius down with it).
+  return app.canvas.imageRounded(path, "cover-top:" + path, CARD_W, 16, 0.0f, true);
 }
 
 SDL_Texture* bgTextureFor(App& app, const Card& card) {
@@ -684,12 +688,15 @@ void drawRail(App& app) {
     int y = PANEL + 136 + i * 82;
     if (i == 5) y = CANVAS_H - MODE_H - 78;
     bool active = app.page == railPage(i);
-    if (active) {
+    bool focused = app.zone == Zone::Rail && app.rail == i;
+    if (focused) {
+      // Same solid pink rounded highlight as the selected card.
+      c.roundRect(SDL_Rect{8, y - 28, RAIL_W - 16, 76}, 16, theme::ACCENT);
+    } else if (active) {
       c.roundRect(SDL_Rect{10, y - 28, RAIL_W - 20, 76}, 16, theme::SURFACE2);
       c.roundRect(SDL_Rect{8, y - 8, 4, 36}, 2, theme::ACCENT);
     }
-    bool focused = app.zone == Zone::Rail && app.rail == i;
-    SDL_Color col = active ? theme::ACCENT : (focused ? WHITE : theme::TEXT_DIM);
+    SDL_Color col = focused ? theme::SURFACE : (active ? theme::ACCENT : theme::TEXT_DIM);
     switch (i) {
       case 0: drawHomeIcon(c, cx, y, 26, col); break;
       case 1: {
@@ -736,11 +743,8 @@ void drawRail(App& app) {
       }
       default: kit::iconSettings(c, cx, y, 26, col); break;
     }
-    c.textCenter(railLabel(i), cx, y + 24, active ? theme::ACCENT : theme::TEXT_FAINT, 16);
-    if (focused) {
-      SDL_Rect r{10, y - 28, RAIL_W - 20, 76};
-      c.roundRectOutline(r, 16, 2, theme::withAlpha(WHITE, 210));
-    }
+    c.textCenter(railLabel(i), cx, y + 24,
+                 focused ? theme::SURFACE : (active ? theme::ACCENT : theme::TEXT_FAINT), 16);
   }
 }
 
@@ -831,7 +835,7 @@ void drawCard(App& app, const Card& card, int x, int y, bool focused) {
     c.roundRect(mat, 22, theme::ACCENT);
   }
   c.roundRect(r, 16, theme::SURFACE);
-  SDL_Rect cover{x + 1, y + 1, CARD_W - 2, COVER_H};
+  SDL_Rect cover{x, y, CARD_W, COVER_H};
   drawCardCover(app, cover, card, false);
 
   if (card.live) {

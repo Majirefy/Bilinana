@@ -96,7 +96,8 @@ class Canvas {
   SDL_Texture* image(const std::string& filePath, const std::string& cacheKey,
                      int maxSide = 420);
   SDL_Texture* imageRounded(const std::string& filePath, const std::string& cacheKey,
-                            int maxSide, int radius, float cropAspect = 0.0f);
+                            int maxSide, int radius, float cropAspect = 0.0f,
+                            bool topOnly = false);
   void drawImage(SDL_Texture* tex, const SDL_Rect& dst);
   void drawImageTint(SDL_Texture* tex, const SDL_Rect& dst, SDL_Color tint);
   void drawImageCover(SDL_Texture* tex, const SDL_Rect& dst);
