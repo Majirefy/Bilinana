@@ -39,8 +39,11 @@ zig c++ -target aarch64-linux-gnu.2.41 -o build/bili-rg-ds-plus-banana build/obj
 ## 运行依赖
 
 - `mpv/lib`：Bili 官方包里的 libmpv/FFmpeg（或自行编 0.41 + FFmpeg 6.1）。
-- `stubs`：`libass`/`libpulse`/`libxkbcommon`/`libwayland-cursor`/`libwayland-egl` 空桩，
-  `libwayland-client` 用真库；`LD_LIBRARY_PATH=mpv/lib:stubs`。
+- `ass-libs`：真 `libass.so.9`、fribidi、harfbuzz、unibreak、fontconfig、pcre2、graphite2；
+  这样 mpv 能渲染 B 站弹幕 ASS。`libpulse`/`libxkbcommon`/`libwayland-cursor`/`libwayland-egl`
+  用空桩，`libwayland-client` 用真库；`LD_LIBRARY_PATH=mpv/lib:ass-libs:stubs`。
+- `fonts.conf` + `assets/fonts`（WQY + DejaVu）；`sub-font-provider=fontconfig`，
+  `FONTCONFIG_FILE=/data/bili-test/fonts.conf`。
 - 音频 `ao=alsa`；视频 `hwdec=no`（BananaOS 无 V4L2/VDEC）。
 
 ## 部署
