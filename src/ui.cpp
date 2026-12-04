@@ -862,16 +862,16 @@ void Canvas::drawImageCoverBlurred(SDL_Texture* tex, const SDL_Rect& dst, int al
   static SDL_Renderer* owner = nullptr;
   if (owner != ren_) {
     if (small) SDL_DestroyTexture(small);
-    small = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 96, 54);
+    small = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 192, 108);
     owner = ren_;
   }
   if (!small) return;
+  SDL_Texture* prevTarget = SDL_GetRenderTarget(ren_);
   SDL_SetRenderTarget(ren_, small);
   SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
   SDL_RenderClear(ren_);
   SDL_RenderCopy(ren_, tex, &src, nullptr);
-  SDL_SetRenderTarget(ren_, nullptr);
-  SDL_RenderSetClipRect(ren_, nullptr);
+  SDL_SetRenderTarget(ren_, prevTarget);
   SDL_SetTextureBlendMode(small, SDL_BLENDMODE_BLEND);
   SDL_SetTextureScaleMode(small, SDL_ScaleModeLinear);
   SDL_SetTextureAlphaMod(small, static_cast<Uint8>(alpha));

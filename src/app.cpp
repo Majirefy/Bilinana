@@ -451,7 +451,9 @@ void drawTop(App& app) {
   c.rect(SDL_Rect{0, 0, W, PANEL}, SDL_Color{5, 5, 8, 255});
   SDL_Rect bgRect{8, 8, W - 16, PANEL - 16};
   if (SDL_Texture* bg = bgTextureFor(app, card)) {
-    c.drawImage(bg, bgRect);  // 背景专用 4:3 封面，拉伸不裁切，圆角 alpha 完整
+    // The info screen keeps the cover sharp; its full-bleed background is the
+    // same cover downsampled and scaled back up, i.e. a cheap blur.
+    c.drawImageCoverBlurred(bg, bgRect, 255);
   } else {
     c.gradientV(bgRect, theme::SURFACE2, theme::BG);
   }
