@@ -752,6 +752,52 @@ void drawRail(App& app) {
 }
 
 // ---------------------------------------------------------------- 页眉 / 底栏
+
+void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>>& hints,
+                 const std::string& right, int split = -1);
+
+void drawBrowseModeBar(App& app) {
+  switch (app.page) {
+    case Page::Home:
+      drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"X", "刷新"}, {"Y", "搜索"},
+                        {"L1/R1", "切换"}, {"START", "设置"}},
+                  "BILIRGDS · 浏览");
+      break;
+    case Page::Search:
+      drawModeBar(app, {{"A", "输入/选择"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
+                  "BILIRGDS · 搜索");
+      break;
+    case Page::History:
+      drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
+                  "BILIRGDS · 历史");
+      break;
+    case Page::Favorites:
+      drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
+                  "BILIRGDS · 收藏");
+      break;
+    case Page::Dynamic:
+      drawModeBar(app, {{"D-PAD", "选动态 / 图片"}, {"A", "播放 / 看大图"}, {"B", "返回"},
+                        {"SELECT", "展开评论"}, {"L2/R2", "楼中楼翻页"}},
+                  "BILIRGDS · 动态");
+      break;
+    case Page::Profile:
+      if (app.auth.logged())
+        drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"START", "设置"}}, "BILIRGDS · 我的");
+      else
+        drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"Y", "登录"}, {"START", "设置"}},
+                    "BILIRGDS · 我的");
+      break;
+    case Page::Settings:
+      if (app.auth.logged())
+        drawModeBar(app, {{"A", "切换"}, {"B", "返回"}, {"START", "退出"}}, "BILIRGDS · 设置");
+      else
+        drawModeBar(app, {{"A", "登录/切换"}, {"B", "返回"}, {"START", "退出"}},
+                    "BILIRGDS · 设置");
+      break;
+    default: break;
+  }
+}
+
 const char* pageTitle(Page p) {
   switch (p) {
     case Page::Home: return "首页";
@@ -789,7 +835,7 @@ static long long sourceBitrate(const App& app) {
 }
 
 void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>>& hints,
-                 const std::string& right, int split = -1) {
+                 const std::string& right, int split) {
   Canvas& c = app.canvas;
   c.rect(SDL_Rect{0, MODE_Y, W, MODE_H}, theme::SURFACE);
   c.hline(0, W, MODE_Y, theme::LINE);
@@ -6443,20 +6489,15 @@ void render(App& app) {
     if (!app.topHidden) { app.plat.setTopVisible(false); app.topHidden = true; }
   } else {
     if (app.topHidden) { app.plat.setTopVisible(true); app.topHidden = false; }
-    // The top preview is static while the bottom grid is scrolling. Cache the
-    // whole 1024x768 preview and only recompute it when the hero card (or its
-    // meta/quality) changes; the software alpha blends in drawTop otherwise
-    // cost ~150 ms on RK3568.
     static std::string topKey;
-    std::string key = std::to_string(static_cast<int>(app.page));
+    std::string key = std::to_string(static_cast<int>(app.page)) + "|" + nowClockString();
     if (app.page == Page::Settings) {
       key += "|s|" + app.me.name + "|" + app.me.face;
     } else {
       Card hc = heroOf(app);
       key += "|" + hc.bvid + "|" + hc.cover + "|" + hc.title + "|" + hc.up + "|" +
              hc.face + "|" + std::to_string(hc.play) + "|" + std::to_string(hc.danmaku) +
-             "|" + hc.meta + "|" + hc.desc + "|" + hc.tname + "|" +
-             std::to_string(app.quality);
+             "|" + hc.meta + "|" + hc.desc + "|" + hc.tname + "|" + std::to_string(app.quality);
       auto mi = app.meta.find(hc.bvid);
       if (mi != app.meta.end() && mi->second.ok) {
         key += "|" + mi->second.data.desc;
@@ -6466,9 +6507,10 @@ void render(App& app) {
       if (!hc.cover.empty() &&
           fileReadable(coverVariantPath(app.paths, hc.cover, 1280, 720))) key += "|R";
     }
-    if (key != topKey || !c.cacheMatches(W, PANEL)) {
-      c.beginCache(W, PANEL);
+    if (key != topKey || !c.cacheMatches(W, PANEL + APPBAR_H)) {
+      c.beginCache(W, PANEL + APPBAR_H);
       drawTop(app);
+      drawAppBar(app);
       c.endCache();
       topKey = key;
     }
@@ -6481,66 +6523,34 @@ void render(App& app) {
   } else if (app.page == Page::Player) {
     drawPlayer(app);
   } else {
-    double s0 = prof ? fq::nowSeconds() : 0;
     drawRail(app);
-    double s1 = prof ? fq::nowSeconds() : 0;
-    drawAppBar(app);
-    double s2 = prof ? fq::nowSeconds() : 0;
     switch (app.page) {
-      case Page::Home: {
+      case Page::Home:
         drawHome(app);
-        double s3 = prof ? fq::nowSeconds() : 0;
-        drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"X", "刷新"}, {"Y", "搜索"},
-                          {"L1/R1", "切换"}, {"START", "设置"}},
-                    "BILIRGDS · 浏览");
-        if (prof) {
-          double s4 = fq::nowSeconds();
-          fq::logInfo("sub rail=%.1f appbar=%.1f home=%.1f mode=%.1f",
-                      (s1-s0)*1000, (s2-s1)*1000, (s3-s2)*1000, (s4-s3)*1000);
-        }
         break;
-      }
       case Page::Search:
         drawSearch(app);
-        drawModeBar(app, {{"A", "输入/选择"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                    "BILIRGDS · 搜索");
         break;
       case Page::History:
         drawFeedPage(app, app.historyCards, app.histFocus, app.histScroll,
-               app.historyErr);
-        drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                    "BILIRGDS · 历史");
+                     app.historyErr);
         break;
       case Page::Favorites:
         drawFeedPage(app, app.favCards, app.favFocus, app.favScroll,
-               app.favErr);
-        drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                    "BILIRGDS · 收藏");
+                     app.favErr);
         break;
       case Page::Dynamic:
         drawDynamicPage(app);
-        drawModeBar(app, {{"D-PAD", "选动态 / 图片"}, {"A", "播放 / 看大图"}, {"B", "返回"},
-                          {"SELECT", "展开评论"}, {"L2/R2", "楼中楼翻页"}},
-                    "BILIRGDS · 动态");
         break;
       case Page::Profile:
         drawProfile(app);
-        if (app.auth.logged())
-          drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"START", "设置"}}, "BILIRGDS · 我的");
-        else
-          drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"Y", "登录"}, {"START", "设置"}},
-                      "BILIRGDS · 我的");
         break;
       case Page::Settings:
         drawSettings(app);
-        if (app.auth.logged())
-          drawModeBar(app, {{"A", "切换"}, {"B", "返回"}, {"START", "退出"}}, "BILIRGDS · 设置");
-        else
-          drawModeBar(app, {{"A", "登录/切换"}, {"B", "返回"}, {"START", "退出"}},
-                      "BILIRGDS · 设置");
         break;
       default: break;
     }
+    drawBrowseModeBar(app);
   }
 
   if (app.showQuality) drawQuality(app);
