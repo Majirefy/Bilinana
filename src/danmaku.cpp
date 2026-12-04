@@ -230,7 +230,7 @@ bool writeDanmakuAss(const std::string& path, const std::vector<DanmakuItem>& it
           "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
           "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
           "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-          "Style: D, DejaVu Sans, 54, &H00FFFFFF, &H00FFFFFF, &H00000000, &H80000000, 0, 0, 0, "
+          "Style: D, WenQuanYi Micro Hei, 54, &H00FFFFFF, &H00FFFFFF, &H00000000, &H80000000, 0, 0, 0, "
           "0, 100, 100, 0, 0, 1, 3, 1, 7, 0, 0, 0, 1\n"
           "\n"
           "[Events]\n"

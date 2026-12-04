@@ -49,7 +49,7 @@ int bananaMpvRender(mpv_render_context* rc, int w, int h) {
 
 bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
                         const std::string& audioUrl, bool /*hwdec*/, double startPos,
-                        const std::string& /*subFile*/, std::string* outErr,
+                        const std::string& subFile, std::string* outErr,
                         bool /*retargetFs*/, int rotate, bool /*copyHwdec*/, bool /*lowLatency*/) {
   stop();
   err.clear();
@@ -81,6 +81,11 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
   setStr(mpv, "cache-secs", "30");
   setStr(mpv, "demuxer-max-bytes", "32MiB");
   setStr(mpv, "vd-lavc-threads", "4");
+  setStr(mpv, "sub-font-provider", "fontconfig");
+  setStr(mpv, "sub-fonts-dir", paths.assets + "/fonts");
+  setStr(mpv, "sub-font", "WenQuanYi Micro Hei");
+  setStr(mpv, "sub-auto", "no");
+  setStr(mpv, "sub-visibility", "yes");
   setStr(mpv, "referrer", "https://www.bilibili.com/");
   setStr(mpv, "user-agent",
          "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
@@ -130,6 +135,7 @@ bool VideoPlayer::start(const fq::Paths& paths, const std::string& videoUrl,
     int ar = mpv_command(mpv, add);
     fq::logInfo("libmpv audio-add=%d (%s)", ar, ar < 0 ? mpv_error_string(ar) : "ok");
   }
+  if (!subFile.empty()) addSubtitle(subFile);
   fsReady = true;
   drm->setVideoActive(true);
   if (startPos > 0.2) {
@@ -185,9 +191,28 @@ void VideoPlayer::setSpeed(double speed) {
   if (mpv) setPropDouble(mpv, "speed", speed);
 }
 
-bool VideoPlayer::addSubtitle(const std::string&) { return false; }
-bool VideoPlayer::reloadSubtitle() { return false; }
-void VideoPlayer::setSubtitleVisible(bool) {}
+bool VideoPlayer::addSubtitle(const std::string& file) {
+  if (!mpv) return false;
+  const char* cmd[] = {"sub-add", file.c_str(), "select", nullptr};
+  int r = mpv_command(mpv, cmd);
+  if (r < 0) {
+    fq::logWarn("sub-add %s: %s", file.c_str(), mpv_error_string(r));
+    return false;
+  }
+  subAdded = true;
+  fq::logInfo("sub-add %s ok", file.c_str());
+  return true;
+}
+
+bool VideoPlayer::reloadSubtitle() {
+  if (!mpv) return false;
+  mpv_command_string(mpv, "sub-reload");
+  return true;
+}
+
+void VideoPlayer::setSubtitleVisible(bool on) {
+  if (mpv) mpv_set_property_string(mpv, "sub-visibility", on ? "yes" : "no");
+}
 void VideoPlayer::osdOverlay(const std::string&) {}
 
 void VideoPlayer::showText(const std::string&) {
