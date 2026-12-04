@@ -74,6 +74,8 @@ exec ./bili-rg-ds-plus-banana >> /data/bili-test/bili-banana.log 2>&1
 
 ## 已验证
 
+2026-12-04 用户实机确认：双屏播放、声音、弹幕、实体音量键同步均正常。
+
 - BananaOS 0.6.0 / kernel 7.2.7 / RG DS Plus，双 1024×768。
 - 窗口创建 + 双屏贴图 30 s，退出后菜单 0.29 s 恢复。
 - 输入：`retrogame_joypad`，键码 B/A/X/Y = 304/305/307/308（DTS 标签：BTN-B=SOUTH、BTN-A=EAST）、L1/R1 = 310/311、L2/R2 = 312/313、SELECT/START = 314/315、MODE=316；
