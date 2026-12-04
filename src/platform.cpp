@@ -169,6 +169,16 @@ Platform::~Platform() { shutdown(); }
 
 bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
   screen_ = screen;
+#ifdef BANANA
+  // BananaOS has no compositor. Its patched SDL2 dummy driver puts one
+  // 1024x1536 window on both DSI panels (SDL_BANANA_PANELS=stack).
+  // BILIRGDS_NO_PANELS=1: plain dummy driver (headless --shot over SSH).
+  const bool noPanels = getenv("BILIRGDS_NO_PANELS") != nullptr;
+  headless_ = noPanels;
+  setenv("SDL_VIDEODRIVER", "dummy", 1);
+  if (noPanels) unsetenv("SDL_BANANA_PANELS");
+  else setenv("SDL_BANANA_PANELS", "stack", 1);
+#else
   const char* vd = SDL_getenv("SDL_VIDEODRIVER");
   headless_ = (vd && std::string(vd) == "dummy");
 
@@ -204,6 +214,8 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
     }
   }
 
+#endif
+
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_EVENTS) != 0) {
     logError("SDL_Init failed: %s", SDL_GetError());
     return false;
@@ -211,6 +223,20 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
   logInfo("video driver=%s model=%s panel=%dx%d canvas=%dx%d%s",
           SDL_GetCurrentVideoDriver(), screen_.profileName.c_str(), screen_.panelW,
           screen_.panelH, screen_.canvasW, screen_.canvasH, headless_ ? " (headless)" : "");
+
+#ifdef BANANA
+  if (!headless_) {
+    window_ = SDL_CreateWindow(appName.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                               screen_.canvasW, screen_.canvasH, SDL_WINDOW_SHOWN);
+    if (!window_) {
+      logError("Banana SDL window failed: %s", SDL_GetError());
+      return false;
+    }
+    SDL_Surface* winSurf = SDL_GetWindowSurface(window_);
+    logInfo("banana window %dx%d surface=%dx%d", screen_.canvasW, screen_.canvasH,
+            winSurf ? winSurf->w : 0, winSurf ? winSurf->h : 0);
+  }
+#endif
 
   // 掌机上是 kiosk 全屏；用 BORDERLESS 让 compositor 自己贴满，避免
   // xdg_toplevel_set_fullscreen 在不同 Weston 版本上的差异。
@@ -249,9 +275,11 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
     return false;
   }
 
+#ifndef BANANA
   if (wlActive_) {
     wlPixels_.assign((size_t)screen_.windowW * (size_t)screen_.windowH * 4u, 0);
   }
+#endif
 
   initEvdev();
   inited_ = true;
@@ -276,7 +304,11 @@ void Platform::shutdown() {
 }
 
 void Platform::setTopVisible(bool v) {
+#ifdef BANANA
+  (void)v;
+#else
   if (!headless_) wlTop_.setVisible(v);
+#endif
 }
 
 void Platform::begin() {
@@ -312,6 +344,20 @@ void Platform::end() {
     SDL_RenderCopy(renderer_, canvas_, nullptr, nullptr);
   }
 
+#ifdef BANANA
+  if (window_) {
+    SDL_Surface* winSurf = SDL_GetWindowSurface(window_);
+    if (winSurf) {
+      SDL_BlitSurface(surface_, nullptr, winSurf, nullptr);
+      if (SDL_UpdateWindowSurface(window_) != 0) logWarn("banana UpdateWindowSurface: %s", SDL_GetError());
+    } else {
+      logWarn("banana GetWindowSurface: %s", SDL_GetError());
+    }
+  }
+  return;
+#endif
+
+#ifndef BANANA
   if (wlActive_) {
     // 离屏渲染的结果分两半贴到两个 surface；读之前不能 Present（software 下会翻转缓冲）
     const int pitch = screen_.windowW * 4;
@@ -331,6 +377,8 @@ void Platform::end() {
     if (wlBot_.ok()) wlBot_.pump();
     return;
   }
+
+#endif
 
   if (!headless_) SDL_RenderPresent(renderer_);
 }
@@ -541,6 +589,20 @@ int mapEvdevKey(int code) {
     case BTN_DPAD_DOWN: return static_cast<int>(Btn::Down);
     case BTN_DPAD_LEFT: return static_cast<int>(Btn::Left);
     case BTN_DPAD_RIGHT: return static_cast<int>(Btn::Right);
+#ifdef BANANA
+    // BananaOS retrogame_joypad (verified with input-probe on the device)
+    case 304: return static_cast<int>(Btn::A);
+    case 305: return static_cast<int>(Btn::B);
+    case 307: return static_cast<int>(Btn::X);
+    case 308: return static_cast<int>(Btn::Y);
+    case 310: return static_cast<int>(Btn::L1);
+    case 311: return static_cast<int>(Btn::R1);
+    case 312: return static_cast<int>(Btn::L2);
+    case 313: return static_cast<int>(Btn::R2);
+    case 314: return static_cast<int>(Btn::Select);
+    case 315: return static_cast<int>(Btn::Start);
+    case 316: return static_cast<int>(Btn::Quit);
+#else
     case 304: return static_cast<int>(Btn::A);      // BTN_SOUTH
     case 305: return static_cast<int>(Btn::B);      // BTN_EAST
     case 306: return static_cast<int>(Btn::Y);      // 实机 Y
@@ -554,6 +616,7 @@ int mapEvdevKey(int code) {
     case 314: return static_cast<int>(Btn::L2);     // 实机 L2
     case 315: return static_cast<int>(Btn::R2);     // 实机 R2
     case 316: return static_cast<int>(Btn::Quit);   // MODE 退出
+#endif
     case KEY_BACK: return static_cast<int>(Btn::Menu);
     case KEY_POWER: return static_cast<int>(Btn::Power);
     case KEY_VOLUMEUP: return static_cast<int>(Btn::VolUp);

@@ -771,7 +771,7 @@ static bool looksLikeIndex(const std::string& s) {
       continue;
     }
     if (ch == 'p' || ch == 'P') continue;
-    if (ch == ' ' || ch == '_' || ch == '.' || ch == '-' || ch == '#' || ch == '、') continue;
+    if (ch == ' ' || ch == '_' || ch == '.' || ch == '-' || ch == '#') continue;
     return false;
   }
   return hasDigit;

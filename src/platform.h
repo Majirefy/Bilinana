@@ -3,7 +3,9 @@
 
 #include <SDL.h>
 
+#ifndef BANANA
 #include "wlview.h"
+#endif
 
 #include <string>
 #include <vector>
@@ -138,14 +140,16 @@ class Platform {
   SDL_Texture* canvas_ = nullptr;
   bool headless_ = false;
   bool inited_ = false;
-  bool wlActive_ = false;
   bool frameDropped_ = false;
   float padX_ = 0.0f;   // 摇杆保持值（evdev 只在变化时发事件）
   float padY_ = 0.0f;
   float padY2_ = 0.0f;  // RZ / Z 备用纵轴
+#ifndef BANANA
+  bool wlActive_ = false;
   WlView wlTop_;
   WlView wlBot_;
   std::vector<uint8_t> wlPixels_;
+#endif
 
   struct FdSource {
     int fd = -1;
