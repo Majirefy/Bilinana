@@ -176,8 +176,8 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
   const bool noPanels = getenv("BILIRGDS_NO_PANELS") != nullptr;
   headless_ = noPanels;
   setenv("SDL_VIDEODRIVER", "dummy", 1);
-  if (noPanels) unsetenv("SDL_BANANA_PANELS");
-  else setenv("SDL_BANANA_PANELS", "stack", 1);
+  unsetenv("SDL_BANANA_PANELS");
+  // Display is owned by BananaDrm (DRM/KMS), not SDL: SDL only draws into memory.
 #else
   const char* vd = SDL_getenv("SDL_VIDEODRIVER");
   headless_ = (vd && std::string(vd) == "dummy");
@@ -224,19 +224,6 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
           SDL_GetCurrentVideoDriver(), screen_.profileName.c_str(), screen_.panelW,
           screen_.panelH, screen_.canvasW, screen_.canvasH, headless_ ? " (headless)" : "");
 
-#ifdef BANANA
-  if (!headless_) {
-    window_ = SDL_CreateWindow(appName.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                               screen_.canvasW, screen_.canvasH, SDL_WINDOW_SHOWN);
-    if (!window_) {
-      logError("Banana SDL window failed: %s", SDL_GetError());
-      return false;
-    }
-    SDL_Surface* winSurf = SDL_GetWindowSurface(window_);
-    logInfo("banana window %dx%d surface=%dx%d", screen_.canvasW, screen_.canvasH,
-            winSurf ? winSurf->w : 0, winSurf ? winSurf->h : 0);
-  }
-#endif
 
   // 掌机上是 kiosk 全屏；用 BORDERLESS 让 compositor 自己贴满，避免
   // xdg_toplevel_set_fullscreen 在不同 Weston 版本上的差异。
@@ -281,6 +268,13 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
   }
 #endif
 
+#ifdef BANANA
+  if (!headless_ && !drm_.init(screen_.panelW, screen_.panelH)) {
+    logError("BananaDrm init failed");
+    return false;
+  }
+#endif
+
   initEvdev();
   inited_ = true;
   return true;
@@ -299,6 +293,9 @@ void Platform::shutdown() {
   surface_ = nullptr;
   if (window_) SDL_DestroyWindow(window_);
   window_ = nullptr;
+#ifdef BANANA
+  drm_.shutdown();
+#endif
   if (inited_) SDL_Quit();
   inited_ = false;
 }
@@ -345,13 +342,10 @@ void Platform::end() {
   }
 
 #ifdef BANANA
-  if (window_) {
-    SDL_Surface* winSurf = SDL_GetWindowSurface(window_);
-    if (winSurf) {
-      SDL_BlitSurface(surface_, nullptr, winSurf, nullptr);
-      if (SDL_UpdateWindowSurface(window_) != 0) logWarn("banana UpdateWindowSurface: %s", SDL_GetError());
-    } else {
-      logWarn("banana GetWindowSurface: %s", SDL_GetError());
+  if (!headless_) {
+    if (!drm_.presentUI(surface_->pixels, surface_->pitch, screen_.canvasW, screen_.canvasH,
+                        !drm_.videoActive())) {
+      logWarn("banana presentUI failed");
     }
   }
   return;
@@ -381,6 +375,21 @@ void Platform::end() {
 #endif
 
   if (!headless_) SDL_RenderPresent(renderer_);
+}
+
+void Platform::setVideoActive(bool on) {
+  videoActive_ = on;
+#ifdef BANANA
+  drm_.setVideoActive(on);
+#endif
+}
+
+BananaDrm* Platform::display() {
+#ifdef BANANA
+  return &drm_;
+#else
+  return nullptr;
+#endif
 }
 
 void Platform::pushCanvas() {

@@ -1,14 +1,17 @@
 # BananaOS 移植（P1，实验）
 
-这个分支把 BiliRGDSPlus 的**双屏 UI** 移植到 BananaOS 0.6.0（RG DS Plus）。视频还未接入：
-`app.cpp` 的 `headlessVideo()` 检测到 `SDL_VIDEODRIVER=dummy` 会跳过 mpv，播放页显示演示模式。
+这个分支把 BiliRGDSPlus 移植到 BananaOS 0.6.0（RG DS Plus）：双屏 UI + 内嵌 libmpv 软解。
+P2 已能播放（实测匿名 512×384 视频自动起播，`firstFrame=1`，菜单正常收回）；720p 用 GL→DRM
+样片跑到 26.6 fps。弹幕/字幕暂未接入（当前 bundle 的 libass 是桩）。
 
 ## 改动
 
 | 文件 | 改动 |
 |---|---|
 | `src/platform.h` | `BANANA` 构建下不包含/使用 `WlView` |
-| `src/platform.cpp` | `SDL_VIDEODRIVER=dummy` + `SDL_BANANA_PANELS=stack`，1024×1536 窗口，`SDL_UpdateWindowSurface` 贴屏；`BILIRGDS_NO_PANELS=1` 纯无头；按 BananaOS 的 `retrogame_joypad` 重映射按键 |
+| `src/platform.cpp/.h` | 不再用 SDL 的 Banana 窗口：`BananaDrm` 自己拿 DRM master，上屏 EGL/GBM 视频、下屏 dumb buffer UI；`BILIRGDS_NO_PANELS=1` 纯无头；按 BananaOS 的 `retrogame_joypad` 重映射按键 |
+| `src/banana_drm.{h,cpp}` | 双 DSI 的 CRTC/mode、dumb buffer、EGL/GBM、page flip、libmpv GL 上屏 |
+| `src/video.cpp/.h` | 子进程 mpv/JSON IPC 改成内嵌 libmpv（CPU 软解 + OpenGL ES render API） |
 | `src/bili_api.cpp` | 修一个 GCC 接受、Clang 报错的 UTF-8 多字节字符字面量 |
 
 ## 构建
@@ -31,6 +34,13 @@ zig c++ -target aarch64-linux-gnu.2.41 -o build/bili-rg-ds-plus-banana build/obj
   -L<device libs> -lSDL2_ttf -lSDL2 -lfreetype -lssl -lcrypto -lz -lm -ldl -lpthread \
   -Wl,-rpath,/usr/lib -no-pie
 ```
+
+## 运行依赖
+
+- `mpv/lib`：Bili 官方包里的 libmpv/FFmpeg（或自行编 0.41 + FFmpeg 6.1）。
+- `stubs`：`libass`/`libpulse`/`libxkbcommon`/`libwayland-cursor`/`libwayland-egl` 空桩，
+  `libwayland-client` 用真库；`LD_LIBRARY_PATH=mpv/lib:stubs`。
+- 音频 `ao=alsa`；视频 `hwdec=no`（BananaOS 无 V4L2/VDEC）。
 
 ## 部署
 

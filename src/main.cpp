@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
 
   }
 
+  if (!shotPath.empty()) setenv("BILIRGDS_NO_PANELS", "1", 1);
   Paths paths = Paths::detect();
   paths.ensure();
   logInit(paths.data);
@@ -282,6 +283,7 @@ int main(int argc, char** argv) {
     app.metaTasks.poll();
     // tick 必须每帧跑：封面/简介的延时任务要靠它推进，不能只在 dirty 时跑
     tick(app, dt);
+    if (app.vid.active()) app.vid.render();
     bool hadInput = app.dirty || app.playing;
     const bool inputNow = in.anyAction() || std::fabs(in.axisX) > 0.01f ||
                           std::fabs(in.axisY) > 0.01f;

@@ -5,6 +5,8 @@
 
 #ifndef BANANA
 #include "wlview.h"
+#else
+#include "banana_drm.h"
 #endif
 
 #include <string>
@@ -114,6 +116,8 @@ class Platform {
   void begin();
   void end();
   void setTopVisible(bool v);
+  void setVideoActive(bool on);
+  BananaDrm* display();
 
   SDL_Renderer* renderer() const { return renderer_; }
   SDL_Texture* canvas() const { return canvas_; }
@@ -141,6 +145,10 @@ class Platform {
   bool headless_ = false;
   bool inited_ = false;
   bool frameDropped_ = false;
+  bool videoActive_ = false;
+#ifdef BANANA
+  BananaDrm drm_;
+#endif
   float padX_ = 0.0f;   // 摇杆保持值（evdev 只在变化时发事件）
   float padY_ = 0.0f;
   float padY2_ = 0.0f;  // RZ / Z 备用纵轴

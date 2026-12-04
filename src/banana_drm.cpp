@@ -1,0 +1,283 @@
+#include "banana_drm.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <drm/drm.h>
+#include <drm/drm_mode.h>
+#include <xf86drmMode.h>
+
+#include <gbm.h>
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+
+#include "core.h"
+
+namespace duo { int bananaMpvRender(mpv_render_context* rc, int w, int h); }
+
+static int xioctl(int fd, unsigned long req, void* arg) {
+  int r;
+  do r = ioctl(fd, req, arg); while (r < 0 && (errno == EINTR || errno == EAGAIN));
+  return r;
+}
+
+BananaDrm::BananaDrm() = default;
+BananaDrm::~BananaDrm() { shutdown(); }
+
+bool BananaDrm::findPanels(int wantW, int wantH) {
+  struct drm_mode_card_res res;
+  uint32_t conns[32];
+  memset(&res, 0, sizeof res);
+  if (xioctl(fd_, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0) return false;
+  if (res.count_connectors > 32) res.count_connectors = 32;
+  res.connector_id_ptr = (uint64_t)(uintptr_t)conns;
+  res.count_fbs = res.count_crtcs = res.count_encoders = 0;
+  if (xioctl(fd_, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0) return false;
+  int found = 0;
+  for (uint32_t i = 0; i < res.count_connectors; ++i) {
+    struct drm_mode_get_connector c;
+    memset(&c, 0, sizeof c);
+    c.connector_id = conns[i];
+    if (xioctl(fd_, DRM_IOCTL_MODE_GETCONNECTOR, &c) < 0) continue;
+    if (c.connection != 1 || !c.encoder_id || c.connector_type != DRM_MODE_CONNECTOR_DSI) continue;
+    struct drm_mode_get_encoder e;
+    memset(&e, 0, sizeof e);
+    e.encoder_id = c.encoder_id;
+    if (xioctl(fd_, DRM_IOCTL_MODE_GETENCODER, &e) < 0 || !e.crtc_id) continue;
+    struct drm_mode_crtc cr;
+    memset(&cr, 0, sizeof cr);
+    cr.crtc_id = e.crtc_id;
+    if (xioctl(fd_, DRM_IOCTL_MODE_GETCRTC, &cr) < 0 || !cr.mode_valid) continue;
+    Panel* dst = c.connector_type_id == 2 ? &top_ : (c.connector_type_id == 1 ? &bottom_ : nullptr);
+    if (!dst || dst->conn) continue;
+    dst->conn = conns[i];
+    dst->crtc = e.crtc_id;
+    dst->w = cr.mode.hdisplay;
+    dst->h = cr.mode.vdisplay;
+    if (dst->w != (uint32_t)wantW || dst->h != (uint32_t)wantH) {
+      fq::logWarn("banana drm: DSI-%u mode %ux%u != canvas %dx%d", c.connector_type_id, dst->w, dst->h,
+                  wantW, wantH);
+    }
+    found++;
+    fq::logInfo("banana drm: DSI-%u %ux%u crtc=%u", c.connector_type_id, dst->w, dst->h, dst->crtc);
+  }
+  return found == 2;
+}
+
+bool BananaDrm::makeBuffers(Panel& p) {
+  for (int k = 0; k < 2; ++k) {
+    struct drm_mode_create_dumb cd;
+    memset(&cd, 0, sizeof cd);
+    cd.width = p.w; cd.height = p.h; cd.bpp = 32;
+    if (xioctl(fd_, DRM_IOCTL_MODE_CREATE_DUMB, &cd) < 0) return false;
+    p.buf[k].handle = cd.handle;
+    p.buf[k].pitch = cd.pitch;
+    p.buf[k].size = cd.size;
+    struct drm_mode_fb_cmd fb;
+    memset(&fb, 0, sizeof fb);
+    fb.width = p.w; fb.height = p.h; fb.pitch = cd.pitch; fb.bpp = 32; fb.depth = 24; fb.handle = cd.handle;
+    if (xioctl(fd_, DRM_IOCTL_MODE_ADDFB, &fb) < 0) return false;
+    p.buf[k].fb = fb.fb_id;
+    struct drm_mode_map_dumb md;
+    memset(&md, 0, sizeof md);
+    md.handle = cd.handle;
+    if (xioctl(fd_, DRM_IOCTL_MODE_MAP_DUMB, &md) < 0) return false;
+    p.buf[k].map = (uint8_t*)mmap(nullptr, cd.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, md.offset);
+    if (p.buf[k].map == MAP_FAILED) { p.buf[k].map = nullptr; return false; }
+    memset(p.buf[k].map, 0, cd.size);
+  }
+  return true;
+}
+
+bool BananaDrm::setMode(Panel& p, int idx) {
+  struct drm_mode_crtc sc;
+  memset(&sc, 0, sizeof sc);
+  sc.crtc_id = p.crtc;
+  sc.fb_id = p.buf[idx].fb;
+  sc.set_connectors_ptr = (uint64_t)(uintptr_t)&p.conn;
+  sc.count_connectors = 1;
+  struct drm_mode_crtc cur;
+  memset(&cur, 0, sizeof cur);
+  cur.crtc_id = p.crtc;
+  if (xioctl(fd_, DRM_IOCTL_MODE_GETCRTC, &cur) < 0 || !cur.mode_valid) return false;
+  sc.mode = cur.mode;
+  sc.mode_valid = 1;
+  if (xioctl(fd_, DRM_IOCTL_MODE_SETCRTC, &sc) < 0) {
+    fq::logWarn("banana drm: SETCRTC %u: %s", p.crtc, strerror(errno));
+    return false;
+  }
+  p.front = idx;
+  p.first = false;
+  return true;
+}
+
+bool BananaDrm::waitFlip() {
+  struct pollfd pf = {fd_, POLLIN, 0};
+  if (poll(&pf, 1, 100) <= 0) return false;
+  char ev[512];
+  ssize_t n = read(fd_, ev, sizeof ev);
+  return n > 0;
+}
+
+bool BananaDrm::flip(Panel& p, uint32_t fb) {
+  if (p.first) {
+    struct drm_mode_crtc sc;
+    memset(&sc, 0, sizeof sc);
+    sc.crtc_id = p.crtc;
+    sc.fb_id = fb;
+    sc.set_connectors_ptr = (uint64_t)(uintptr_t)&p.conn;
+    sc.count_connectors = 1;
+    struct drm_mode_crtc cur;
+    memset(&cur, 0, sizeof cur);
+    cur.crtc_id = p.crtc;
+    if (xioctl(fd_, DRM_IOCTL_MODE_GETCRTC, &cur) < 0 || !cur.mode_valid) return false;
+    sc.mode = cur.mode;
+    sc.mode_valid = 1;
+    if (xioctl(fd_, DRM_IOCTL_MODE_SETCRTC, &sc) < 0) return false;
+    p.first = false;
+    return true;
+  }
+  struct drm_mode_crtc_page_flip pf;
+  memset(&pf, 0, sizeof pf);
+  pf.crtc_id = p.crtc;
+  pf.fb_id = fb;
+  pf.flags = DRM_MODE_PAGE_FLIP_EVENT;
+  if (xioctl(fd_, DRM_IOCTL_MODE_PAGE_FLIP, &pf) < 0) {
+    fq::logWarn("banana drm: page flip %u: %s", p.crtc, strerror(errno));
+    return false;
+  }
+  return waitFlip();
+}
+
+bool BananaDrm::initEgl() {
+  EGLDisplay dpy = EGL_NO_DISPLAY;
+  struct gbm_device* gbm = gbm_create_device(fd_);
+  if (!gbm) return false;
+  dpy = eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR, gbm, nullptr);
+  if (dpy == EGL_NO_DISPLAY) return false;
+  EGLint maj = 0, min = 0;
+  if (!eglInitialize(dpy, &maj, &min)) return false;
+  EGLint ca[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+                 EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+  EGLConfig cfg = nullptr;
+  EGLint n = 0;
+  if (!eglChooseConfig(dpy, ca, &cfg, 1, &n) || n < 1) return false;
+  EGLint xa[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+  EGLContext ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, xa);
+  if (ctx == EGL_NO_CONTEXT) return false;
+  struct gbm_surface* surf = gbm_surface_create(gbm, top_.w, top_.h, GBM_FORMAT_XRGB8888,
+                                                GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
+  if (!surf) return false;
+  EGLSurface es = eglCreateWindowSurface(dpy, cfg, surf, nullptr);
+  if (es == EGL_NO_SURFACE) return false;
+  if (!eglMakeCurrent(dpy, es, es, ctx)) return false;
+  eglSwapInterval(dpy, 0);
+  gbm_ = gbm; gbmSurf_ = surf; eglDpy_ = dpy; eglCtx_ = ctx; eglSurf_ = es;
+  return true;
+}
+
+bool BananaDrm::init(int panelW, int panelH) {
+  fd_ = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+  if (fd_ < 0) { fq::logWarn("banana drm: open: %s", strerror(errno)); return false; }
+  if (!findPanels(panelW, panelH)) { fq::logWarn("banana drm: two DSI panels not found"); return false; }
+  // EGL/GBM must be initialized before taking DRM master (BananaOS's kernel rejects
+  // a later EGL surface while this fd is master).
+  if (!initEgl()) { fq::logWarn("banana drm: EGL init failed"); return false; }
+  if (xioctl(fd_, DRM_IOCTL_SET_MASTER, 0) < 0) {
+    fq::logWarn("banana drm: SET_MASTER: %s", strerror(errno));
+    return false;
+  }
+  if (!makeBuffers(top_) || !makeBuffers(bottom_)) return false;
+  if (!setMode(top_, 0) || !setMode(bottom_, 0)) return false;
+  fq::logInfo("banana drm: ready top DSI-2 %ux%u bottom DSI-1 %ux%u", top_.w, top_.h, bottom_.w, bottom_.h);
+  return true;
+}
+
+bool BananaDrm::presentUI(const void* pixels, int pitch, int w, int h, bool includeTop) {
+  if (fd_ < 0) return false;
+  auto blit = [&](Panel& p, int y0) {
+    int back = p.front ^ 1;
+    int rows = (int)p.h;
+    if (y0 + rows > h) rows = h - y0;
+    for (int y = 0; y < rows; ++y) {
+      const uint8_t* src = (const uint8_t*)pixels + (size_t)(y0 + y) * pitch;
+      memcpy(p.buf[back].map + (size_t)y * p.buf[back].pitch, src, (size_t)p.w * 4);
+    }
+  };
+  if (includeTop) {
+    int back = top_.front ^ 1;
+    blit(top_, 0);
+    if (!flip(top_, top_.buf[back].fb)) return false;
+    top_.front = back;
+    topIsVideo_ = false;
+  }
+  int bback = bottom_.front ^ 1;
+  blit(bottom_, (int)top_.h);
+  if (!flip(bottom_, bottom_.buf[bback].fb)) return false;
+  bottom_.front = bback;
+  return true;
+}
+
+bool BananaDrm::presentVideo(mpv_render_context* rc) {
+  if (!rc || !eglDpy_) return false;
+  if (duo::bananaMpvRender(rc, (int)top_.w, (int)top_.h) != 0) return false;
+  if (!eglSwapBuffers((EGLDisplay)eglDpy_, (EGLSurface)eglSurf_)) return false;
+  struct gbm_bo* bo = gbm_surface_lock_front_buffer((struct gbm_surface*)gbmSurf_);
+  if (!bo) return false;
+  uint32_t stride = gbm_bo_get_stride(bo);
+  uint32_t handle = gbm_bo_get_handle(bo).u32;
+  uint32_t fb = 0;
+  if (drmModeAddFB(fd_, top_.w, top_.h, 24, 32, stride, handle, &fb) != 0) {
+    gbm_surface_release_buffer((struct gbm_surface*)gbmSurf_, bo);
+    return false;
+  }
+  bool ok = flip(top_, fb);
+  topIsVideo_ = true;
+  if (fbPrev_) { uint32_t old = fbPrev_; drmModeRmFB(fd_, old); }
+  fbPrev_ = fb;
+  if (boPrev_) gbm_surface_release_buffer((struct gbm_surface*)gbmSurf_, (struct gbm_bo*)boPrev_);
+  boPrev_ = bo;
+  return ok;
+}
+
+void* BananaDrm::getProcAddress(const char* name) {
+  return (void*)eglGetProcAddress(name);
+}
+
+void BananaDrm::freeDumb(Panel& p) {
+  for (int k = 0; k < 2; ++k) {
+    if (p.buf[k].map) munmap(p.buf[k].map, p.buf[k].size);
+    if (p.buf[k].fb) { uint32_t id = p.buf[k].fb; xioctl(fd_, DRM_IOCTL_MODE_RMFB, &id); }
+    if (p.buf[k].handle) {
+      struct drm_mode_destroy_dumb dd;
+      memset(&dd, 0, sizeof dd);
+      dd.handle = p.buf[k].handle;
+      xioctl(fd_, DRM_IOCTL_MODE_DESTROY_DUMB, &dd);
+    }
+  }
+  p = Panel{};
+}
+
+void BananaDrm::shutdown() {
+  if (fd_ < 0) return;
+  if (boPrev_ && gbmSurf_) gbm_surface_release_buffer((struct gbm_surface*)gbmSurf_, (struct gbm_bo*)boPrev_);
+  boPrev_ = nullptr;
+  if (fbPrev_) { uint32_t id = fbPrev_; drmModeRmFB(fd_, id); fbPrev_ = 0; }
+  if (eglDpy_ && eglCtx_) { eglMakeCurrent((EGLDisplay)eglDpy_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT); }
+  if (eglSurf_) eglDestroySurface((EGLDisplay)eglDpy_, (EGLSurface)eglSurf_);
+  if (eglCtx_) eglDestroyContext((EGLDisplay)eglDpy_, (EGLContext)eglCtx_);
+  if (eglDpy_) eglTerminate((EGLDisplay)eglDpy_);
+  if (gbmSurf_) gbm_surface_destroy((struct gbm_surface*)gbmSurf_);
+  if (gbm_) gbm_device_destroy((struct gbm_device*)gbm_);
+  freeDumb(top_);
+  freeDumb(bottom_);
+  xioctl(fd_, DRM_IOCTL_DROP_MASTER, 0);
+  close(fd_);
+  fd_ = -1;
+}

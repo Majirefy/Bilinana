@@ -5127,11 +5127,13 @@ static int qnForQuality(int q) {
 }
 
 static bool headlessVideo() {
-  const char* drv = getenv("SDL_VIDEODRIVER");
-  return drv && std::string(drv) == "dummy";
+  // Banana DRM backend also uses SDL_VIDEODRIVER=dummy for its software canvas;
+  // only an explicit no-panels request is headless.
+  return getenv("BILIRGDS_NO_PANELS") != nullptr;
 }
 
 void stopPlayback(App& app) {
+  app.plat.setVideoActive(false);
   if (app.vid.active()) app.vid.stop();
   dropDanmakuFile(app);
   app.vidReady = false;
@@ -5178,8 +5180,10 @@ void startVideo(App& app, const PlayInfo& info, double startPos) {
     return;
   }
   std::string err;
+  app.vid.setDisplay(app.plat.display());
   if (app.vid.start(app.paths, info.videoUrl, info.audioUrl, info.hwdec, startPos, app.dmPath,
                     &err, info.height >= 2000)) {
+    app.plat.setVideoActive(true);
     app.vidReady = true;
     // 音量统一交给系统 sink（Master），mpv 保持 100%，避免双重衰减
     setSystemVolume(app.volume);
