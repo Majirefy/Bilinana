@@ -4158,6 +4158,97 @@ bool handleBrowse(App& app, InputState& in) {
 }
 
 // ---------------------------------------------------------------- 触摸
+
+constexpr int SEARCH_GRID_TOP = PANEL + APPBAR_H + 92 + 50 + 36;
+
+struct TouchList {
+  const std::vector<Card>* cards = nullptr;
+  int* scroll = nullptr;
+  int* focus = nullptr;
+  Zone zone = Zone::Grid;
+  int top = HOME_TOP;
+  int kind = 0;
+};
+
+bool touchListFor(App& app, int kind, TouchList& out) {
+  out = TouchList{};
+  out.kind = kind;
+  switch (kind) {
+    case 1:
+      if (app.page != Page::Home) return false;
+      out.cards = &app.homeCards[app.homeTab];
+      out.scroll = &app.gridScroll;
+      out.focus = &app.gridFocus;
+      out.zone = Zone::Grid;
+      out.top = HOME_TOP;
+      return true;
+    case 2:
+      if (app.page != Page::Search || !app.searchDone) return false;
+      out.cards = &searchCardsRef(app);
+      out.scroll = &app.searchResultScroll;
+      out.focus = &app.searchResultFocus;
+      out.zone = Zone::SearchResults;
+      out.top = SEARCH_GRID_TOP;
+      return true;
+    case 3:
+      if (app.page != Page::History) return false;
+      out.cards = &app.historyCards;
+      out.scroll = &app.histScroll;
+      out.focus = &app.histFocus;
+      out.zone = Zone::Grid;
+      out.top = HOME_TOP;
+      return true;
+    case 4:
+      if (app.page != Page::Favorites) return false;
+      out.cards = &app.favCards;
+      out.scroll = &app.favScroll;
+      out.focus = &app.favFocus;
+      out.zone = Zone::Grid;
+      out.top = HOME_TOP;
+      return true;
+    default: return false;
+  }
+}
+
+int touchKindAt(App& app, int x, int y) {
+  if (x < RAIL_W || y < 0 || y >= BOTTOM) return 0;
+  if (app.page == Page::Home && y >= HOME_TOP) return 1;
+  if (app.page == Page::Search && app.searchDone && y >= SEARCH_GRID_TOP) return 2;
+  if (app.page == Page::History && y >= HOME_TOP) return 3;
+  if (app.page == Page::Favorites && y >= HOME_TOP) return 4;
+  return 0;
+}
+
+int touchMaxScroll(const TouchList& list) {
+  int n = static_cast<int>(list.cards ? list.cards->size() : 0);
+  int rows = (n + COLS - 1) / COLS;
+  int contentH = rows * (CARD_H + GAP_Y) - GAP_Y;
+  return std::max(0, contentH - (BOTTOM - list.top));
+}
+
+void touchLoadMore(App& app, int kind) {
+  if (kind == 1) loadMoreHome(app);
+  else if (kind == 2) loadMoreSearch(app);
+  else if (kind == 3) loadMoreHistory(app);
+  else if (kind == 4) loadMoreFavorites(app);
+}
+
+bool touchOpenAt(App& app, const TouchList& list, int sx, int sy, int startScroll) {
+  if (!list.cards) return false;
+  int col = (sx - CONTENT_X) / (CARD_W + GAP_X);
+  int row = (sy - list.top + startScroll) / (CARD_H + GAP_Y);
+  if (col < 0 || col >= COLS || row < 0) return false;
+  int idx = row * COLS + col;
+  if (idx >= static_cast<int>(list.cards->size())) return false;
+  int cx = CONTENT_X + col * (CARD_W + GAP_X);
+  int cy = list.top + row * (CARD_H + GAP_Y) - startScroll;
+  if (sx < cx || sx >= cx + CARD_W || sy < cy || sy >= cy + CARD_H) return false;
+  *list.focus = idx;
+  app.zone = list.zone;
+  openPlayer(app, (*list.cards)[idx]);
+  return true;
+}
+
 bool handleTouch(App& app, InputState& in) {
   int x = in.touchX, y = in.touchY;
   if (app.showAbout) {
@@ -4204,99 +4295,90 @@ bool handleTouch(App& app, InputState& in) {
     app.dirty = true;
     return true;
   }
-  // Home grid: finger drag scrolls; a short tap without movement still opens
-  // the card under the finger.
-  if (app.page == Page::Home) {
-    auto maxScroll = [&]() {
-      int n = static_cast<int>(app.homeCards[app.homeTab].size());
-      int rows = (n + COLS - 1) / COLS;
-      int contentH = rows * (CARD_H + GAP_Y) - GAP_Y;
-      return std::max(0, contentH - (BOTTOM - HOME_TOP));
-    };
-    auto openCardAt = [&](int sx, int sy) {
-      int col = (sx - CONTENT_X) / (CARD_W + GAP_X);
-      int row = (sy - HOME_TOP + app.touchDragStartScroll) / (CARD_H + GAP_Y);
-      if (col < 0 || col >= COLS || row < 0) return false;
-      int idx = row * COLS + col;
-      const auto& list = app.homeCards[app.homeTab];
-      if (idx < 0 || idx >= static_cast<int>(list.size())) return false;
-      int cx = CONTENT_X + col * (CARD_W + GAP_X);
-      int cy = HOME_TOP + row * (CARD_H + GAP_Y) - app.touchDragStartScroll;
-      if (sx < cx || sx >= cx + CARD_W || sy < cy || sy >= cy + CARD_H) return false;
-      app.gridFocus = idx;
-      app.zone = Zone::Grid;
-      openPlayer(app, list[idx]);
+  // Video grids: finger drag scrolls; a short tap without movement opens the
+  // card under the finger. Shared by home, search results, history, favorites.
+  if (app.touchDragActive) {
+    TouchList list;
+    if (!touchListFor(app, app.touchListKind, list)) {
+      app.touchDragActive = false;
+      app.touchDragMoved = false;
+      app.touchScrollFling = false;
       return true;
-    };
-    if (app.touchDragActive) {
-      if (in.touchReleased) {
-        int sx = app.touchDragStartX, sy = app.touchDragStartY;
-        int dy = y - sy;
-        bool moved = app.touchDragMoved || std::abs(dy) > 8;
-        app.touchDragActive = false;
-        app.touchDragMoved = false;
-        if (moved) {
-          constexpr double kGain = 1.35;
-          app.gridScroll = clampInt(app.touchDragStartScroll -
-                                        static_cast<int>(std::lround(dy * kGain)),
-                                    0, maxScroll());
-          double dt = std::max(0.016, app.now - app.touchDragLastAt);
-          double v = -static_cast<double>(y - app.touchDragLastY) * kGain / dt;
-          app.touchScrollVel = std::clamp(v, -4000.0, 4000.0);
-          app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
-          if (app.gridScroll > maxScroll() - 140) loadMoreHome(app);
-        } else {
-          openCardAt(sx, sy);
-        }
-        app.dirty = true;
-        return true;
-      }
-      if (in.touchDown) {
-        int dy = y - app.touchDragStartY;
+    }
+    int maxScroll = touchMaxScroll(list);
+    if (in.touchReleased) {
+      int sx = app.touchDragStartX, sy = app.touchDragStartY;
+      int dy = y - sy;
+      bool moved = app.touchDragMoved || std::abs(dy) > 6;
+      app.touchDragActive = false;
+      app.touchDragMoved = false;
+      if (moved) {
         constexpr double kGain = 1.35;
-        double dt = app.now - app.touchDragLastAt;
-        if (dt > 0.001) {
-          double v = -static_cast<double>(y - app.touchDragLastY) * kGain / dt;
-          app.touchScrollVel = std::clamp(v, -4000.0, 4000.0);
-        }
-        app.touchDragLastY = y;
-        app.touchDragLastAt = app.now;
-        if (std::abs(dy) > 6) app.touchDragMoved = true;
-        if (app.touchDragMoved) {
-          app.gridScroll = clampInt(app.touchDragStartScroll -
-                                        static_cast<int>(std::lround(dy * kGain)),
-                                    0, maxScroll());
-          if (app.gridScroll > maxScroll() - 140) loadMoreHome(app);
-          app.dirty = true;
-        }
-        return true;
+        *list.scroll = clampInt(app.touchDragStartScroll -
+                                    static_cast<int>(std::lround(dy * kGain)),
+                                0, maxScroll);
+        double dt = std::max(0.016, app.now - app.touchDragLastAt);
+        double v = -static_cast<double>(y - app.touchDragLastY) * kGain / dt;
+        app.touchScrollVel = std::clamp(v, -4000.0, 4000.0);
+        app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
+        if (*list.scroll > maxScroll - 140) touchLoadMore(app, list.kind);
+      } else {
+        touchOpenAt(app, list, sx, sy, app.touchDragStartScroll);
+      }
+      app.dirty = true;
+      return true;
+    }
+    if (in.touchDown) {
+      int dy = y - app.touchDragStartY;
+      constexpr double kGain = 1.35;
+      double dt = app.now - app.touchDragLastAt;
+      if (dt > 0.001) {
+        double v = -static_cast<double>(y - app.touchDragLastY) * kGain / dt;
+        app.touchScrollVel = std::clamp(v, -4000.0, 4000.0);
+      }
+      app.touchDragLastY = y;
+      app.touchDragLastAt = app.now;
+      if (std::abs(dy) > 6) app.touchDragMoved = true;
+      if (app.touchDragMoved) {
+        *list.scroll = clampInt(app.touchDragStartScroll -
+                                    static_cast<int>(std::lround(dy * kGain)),
+                                0, maxScroll);
+        if (*list.scroll > maxScroll - 140) touchLoadMore(app, list.kind);
+        app.dirty = true;
       }
       return true;
     }
-    if (in.touchPressed && y >= HOME_TOP && y < BOTTOM && x >= RAIL_W) {
+    return true;
+  }
+
+  int touchKind = in.touchPressed ? touchKindAt(app, x, y) : 0;
+  if (touchKind != 0) {
+    TouchList list;
+    if (touchListFor(app, touchKind, list)) {
       int sx = in.touchStartValid ? in.touchStartX : x;
       int sy = in.touchStartValid ? in.touchStartY : y;
       app.touchDragActive = true;
       app.touchDragMoved = false;
       app.touchDragStartX = sx;
       app.touchDragStartY = sy;
-      app.touchDragStartScroll = app.gridScroll;
+      app.touchDragStartScroll = *list.scroll;
       app.touchDragLastY = sy;
       app.touchDragLastAt = app.now;
       app.touchScrollVel = 0;
       app.touchScrollFling = false;
+      app.touchListKind = touchKind;
       if (in.touchReleased) {
         app.touchDragActive = false;
         constexpr double kGain = 1.35;
-        int dy = y - app.touchDragStartY;
+        int dy = y - sy;
         if (std::abs(dy) > 6) {
-          app.gridScroll = clampInt(app.touchDragStartScroll -
-                                        static_cast<int>(std::lround(dy * kGain)),
-                                    0, maxScroll());
+          *list.scroll = clampInt(app.touchDragStartScroll -
+                                      static_cast<int>(std::lround(dy * kGain)),
+                                  0, touchMaxScroll(list));
           app.touchDragMoved = true;
           app.touchScrollFling = false;
         } else {
-          openCardAt(sx, sy);
+          touchOpenAt(app, list, sx, sy, app.touchDragStartScroll);
         }
         app.dirty = true;
       }
@@ -5934,24 +6016,27 @@ long readMemAvailableMB() {
 
 void tick(App& app, double dt) {
   if (app.page == Page::Live) tickLive(app);
-  // Home grid swipe inertia: keep scrolling after release, then decay.
-  if (app.page == Page::Home && app.touchScrollFling && !app.touchDragActive) {
-    int n = static_cast<int>(app.homeCards[app.homeTab].size());
-    int rows = (n + COLS - 1) / COLS;
-    int contentH = rows * (CARD_H + GAP_Y) - GAP_Y;
-    int maxScroll = std::max(0, contentH - (BOTTOM - HOME_TOP));
-    int before = app.gridScroll;
-    app.gridScroll = clampInt(app.gridScroll + static_cast<int>(std::lround(app.touchScrollVel * dt)),
-                              0, maxScroll);
-    app.touchScrollVel *= std::exp(-5.0 * dt);
-    if (app.gridScroll != before) app.dirty = true;
-    if (app.gridScroll >= maxScroll - 140) loadMoreHome(app);
-    if (app.gridScroll <= 0 || app.gridScroll >= maxScroll ||
-        std::abs(app.touchScrollVel) < 40.0) {
-      app.touchScrollVel = 0;
+  // Video-grid swipe inertia: keep scrolling after release, then decay.
+  if (app.touchScrollFling && !app.touchDragActive) {
+    TouchList list;
+    if (!touchListFor(app, app.touchListKind, list)) {
       app.touchScrollFling = false;
+      app.touchScrollVel = 0;
+    } else {
+      int maxScroll = touchMaxScroll(list);
+      int before = *list.scroll;
+      *list.scroll = clampInt(*list.scroll + static_cast<int>(std::lround(app.touchScrollVel * dt)),
+                              0, maxScroll);
+      app.touchScrollVel *= std::exp(-5.0 * dt);
+      if (*list.scroll != before) app.dirty = true;
+      if (*list.scroll >= maxScroll - 140) touchLoadMore(app, list.kind);
+      if (*list.scroll <= 0 || *list.scroll >= maxScroll ||
+          std::abs(app.touchScrollVel) < 40.0) {
+        app.touchScrollVel = 0;
+        app.touchScrollFling = false;
+      }
     }
-  } else if (app.page != Page::Home) {
+  } else if (!app.touchDragActive) {
     app.touchScrollFling = false;
     app.touchScrollVel = 0;
   }

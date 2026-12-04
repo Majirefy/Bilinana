@@ -98,6 +98,7 @@ struct App {
   double touchDragLastAt = 0;
   double touchScrollVel = 0;
   bool touchScrollFling = false;
+  int touchListKind = 0;  // 0 none, 1 home, 2 search, 3 history, 4 favorites
   // 从播放页返回首页时恢复的焦点
   bool homeReturnValid = false;
   int homeReturnTab = 0;
