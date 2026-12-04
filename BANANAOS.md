@@ -3,7 +3,7 @@
 这个分支把 BiliRGDSPlus 移植到 BananaOS 0.6.0（RG DS Plus）：双屏 UI + 内嵌 libmpv 软解。
 P2 已能播放（实测匿名 512×384 视频自动起播，`firstFrame=1`，菜单正常收回）；720p 用 GL→DRM
 样片跑到 26.6 fps。音频用 DASH 独立音轨 `audio-add` 接入，音量走 BananaOS 的
-`/usr/libexec/banana/volume`；弹幕/字幕暂未接入（当前 bundle 的 libass 是桩）。
+`/usr/libexec/banana/volume`；弹幕 ASS 已接回：真 libass + fontconfig + WQY/DejaVu 字体（`sub-add`），少数特殊符号仍可能缺字。
 
 ## 改动
 
