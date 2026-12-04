@@ -4143,7 +4143,14 @@ bool handleTouch(App& app, InputState& in) {
         app.touchDragActive = false;
         app.touchDragMoved = false;
         if (moved) {
-          app.gridScroll = clampInt(app.touchDragStartScroll - dy, 0, maxScroll());
+          constexpr double kGain = 1.35;
+          app.gridScroll = clampInt(app.touchDragStartScroll -
+                                        static_cast<int>(std::lround(dy * kGain)),
+                                    0, maxScroll());
+          double dt = std::max(0.016, app.now - app.touchDragLastAt);
+          double v = -static_cast<double>(y - app.touchDragLastY) * kGain / dt;
+          app.touchScrollVel = std::clamp(v, -4000.0, 4000.0);
+          app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
           if (app.gridScroll > maxScroll() - 140) loadMoreHome(app);
         } else {
           openCardAt(sx, sy);
@@ -4153,9 +4160,19 @@ bool handleTouch(App& app, InputState& in) {
       }
       if (in.touchDown) {
         int dy = y - app.touchDragStartY;
-        if (std::abs(dy) > 8) app.touchDragMoved = true;
+        constexpr double kGain = 1.35;
+        double dt = app.now - app.touchDragLastAt;
+        if (dt > 0.001) {
+          double v = -static_cast<double>(y - app.touchDragLastY) * kGain / dt;
+          app.touchScrollVel = std::clamp(v, -4000.0, 4000.0);
+        }
+        app.touchDragLastY = y;
+        app.touchDragLastAt = app.now;
+        if (std::abs(dy) > 6) app.touchDragMoved = true;
         if (app.touchDragMoved) {
-          app.gridScroll = clampInt(app.touchDragStartScroll - dy, 0, maxScroll());
+          app.gridScroll = clampInt(app.touchDragStartScroll -
+                                        static_cast<int>(std::lround(dy * kGain)),
+                                    0, maxScroll());
           if (app.gridScroll > maxScroll() - 140) loadMoreHome(app);
           app.dirty = true;
         }
@@ -4171,12 +4188,20 @@ bool handleTouch(App& app, InputState& in) {
       app.touchDragStartX = sx;
       app.touchDragStartY = sy;
       app.touchDragStartScroll = app.gridScroll;
+      app.touchDragLastY = sy;
+      app.touchDragLastAt = app.now;
+      app.touchScrollVel = 0;
+      app.touchScrollFling = false;
       if (in.touchReleased) {
         app.touchDragActive = false;
+        constexpr double kGain = 1.35;
         int dy = y - app.touchDragStartY;
-        if (std::abs(dy) > 8) {
-          app.gridScroll = clampInt(app.touchDragStartScroll - dy, 0, maxScroll());
+        if (std::abs(dy) > 6) {
+          app.gridScroll = clampInt(app.touchDragStartScroll -
+                                        static_cast<int>(std::lround(dy * kGain)),
+                                    0, maxScroll());
           app.touchDragMoved = true;
+          app.touchScrollFling = false;
         } else {
           openCardAt(sx, sy);
         }
@@ -5816,6 +5841,27 @@ long readMemAvailableMB() {
 
 void tick(App& app, double dt) {
   if (app.page == Page::Live) tickLive(app);
+  // Home grid swipe inertia: keep scrolling after release, then decay.
+  if (app.page == Page::Home && app.touchScrollFling && !app.touchDragActive) {
+    int n = static_cast<int>(app.homeCards[app.homeTab].size());
+    int rows = (n + COLS - 1) / COLS;
+    int contentH = rows * (CARD_H + GAP_Y) - GAP_Y;
+    int maxScroll = std::max(0, contentH - (BOTTOM - HOME_TOP));
+    int before = app.gridScroll;
+    app.gridScroll = clampInt(app.gridScroll + static_cast<int>(std::lround(app.touchScrollVel * dt)),
+                              0, maxScroll);
+    app.touchScrollVel *= std::exp(-5.0 * dt);
+    if (app.gridScroll != before) app.dirty = true;
+    if (app.gridScroll >= maxScroll - 140) loadMoreHome(app);
+    if (app.gridScroll <= 0 || app.gridScroll >= maxScroll ||
+        std::abs(app.touchScrollVel) < 40.0) {
+      app.touchScrollVel = 0;
+      app.touchScrollFling = false;
+    }
+  } else if (app.page != Page::Home) {
+    app.touchScrollFling = false;
+    app.touchScrollVel = 0;
+  }
   // 触摸松开事件若丢帧，三连动画不能一直挂着；0.35s 没有触摸状态就取消。
   if (app.tripleActive && app.now - app.tripleLastSeen > 0.35) {
     app.tripleActive = false;

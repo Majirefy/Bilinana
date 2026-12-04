@@ -94,6 +94,10 @@ struct App {
   int touchDragStartX = 0;
   int touchDragStartY = 0;
   int touchDragStartScroll = 0;
+  int touchDragLastY = 0;
+  double touchDragLastAt = 0;
+  double touchScrollVel = 0;
+  bool touchScrollFling = false;
   // 从播放页返回首页时恢复的焦点
   bool homeReturnValid = false;
   int homeReturnTab = 0;
