@@ -590,9 +590,9 @@ int mapEvdevKey(int code) {
     case BTN_DPAD_LEFT: return static_cast<int>(Btn::Left);
     case BTN_DPAD_RIGHT: return static_cast<int>(Btn::Right);
 #ifdef BANANA
-    // BananaOS retrogame_joypad (verified with input-probe on the device)
-    case 304: return static_cast<int>(Btn::A);
-    case 305: return static_cast<int>(Btn::B);
+    // BananaOS retrogame_joypad: DTS labels BTN-SOUTH "BTN-B", BTN-EAST "BTN-A"
+    case 304: return static_cast<int>(Btn::B);
+    case 305: return static_cast<int>(Btn::A);
     case 307: return static_cast<int>(Btn::X);
     case 308: return static_cast<int>(Btn::Y);
     case 310: return static_cast<int>(Btn::L1);

@@ -62,7 +62,7 @@ exec ./bili-rg-ds-plus-banana >> /data/bili-test/bili-banana.log 2>&1
 
 - BananaOS 0.6.0 / kernel 7.2.7 / RG DS Plus，双 1024×768。
 - 窗口创建 + 双屏贴图 30 s，退出后菜单 0.29 s 恢复。
-- 输入：`retrogame_joypad`，键码 304/305/307/308、310/311、312/313、314/315、316；
+- 输入：`retrogame_joypad`，键码 B/A/X/Y = 304/305/307/308（DTS 标签：BTN-B=SOUTH、BTN-A=EAST）、L1/R1 = 310/311、L2/R2 = 312/313、SELECT/START = 314/315、MODE=316；
   摇杆 `ABS_X/Y` −1800..1800；触摸 0..1023/0..767。
 - 视频硬解不可用：BananaOS 内核 `CONFIG_MEDIA_SUPPORT=n`，无 V4L2/VDEC/MPP。
 
