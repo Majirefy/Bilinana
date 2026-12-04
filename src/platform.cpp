@@ -694,6 +694,7 @@ void Platform::pollEvdev(InputState& in) {
             bool now = (ev.value == 1);
             if (now && !src.touching) {
               src.touching = true;
+              src.haveStart = false;
               in.touchPressed = true;
               if (!src.logged) {
                 src.logged = true;
@@ -720,6 +721,12 @@ void Platform::pollEvdev(InputState& in) {
           in.released[b] = true;
           nextRepeat_[b] = 0;
         }
+      } else if (ev.type == EV_SYN) {
+        if (src.isTouch && src.touching && !src.haveStart) {
+          src.startRawX = src.rawX;
+          src.startRawY = src.rawY;
+          src.haveStart = true;
+        }
       } else if (ev.type == EV_ABS) {
         if (src.isTouch) {
           if (ev.code == ABS_MT_POSITION_X || ev.code == ABS_X) {
@@ -734,6 +741,7 @@ void Platform::pollEvdev(InputState& in) {
             bool now = (ev.value >= 0);
             if (now && !src.touching) {
               src.touching = true;
+              src.haveStart = false;
               in.touchPressed = true;
               in.touchAvailable = true;
               if (!src.logged) {
@@ -808,6 +816,13 @@ void Platform::pollEvdev(InputState& in) {
     // 触摸屏物理上就是下面那块屏；画布是上下拼接，所以 y 加一个面板高度
     in.touchX = px;
     in.touchY = py + ph;
+    if (src.haveStart) {
+      int sx = (src.startRawX - src.minX) * pw / spanX;
+      int sy = (src.startRawY - src.minY) * ph / spanY;
+      in.touchStartX = std::clamp(sx, 0, pw - 1);
+      in.touchStartY = std::clamp(sy, 0, ph - 1) + ph;
+      in.touchStartValid = true;
+    }
     in.touchDown = src.touching;
     break;
   }

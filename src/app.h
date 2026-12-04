@@ -87,6 +87,13 @@ struct App {
   bool tabsWarmed = false;  // 首屏加载完后并行预热其他 tab
   int gridFocus = 0;
   int gridScroll = 0;
+  // Touch drag-scrolling on the home grid: a press is held until release so a
+  // swipe scrolls instead of opening the card under the finger.
+  bool touchDragActive = false;
+  bool touchDragMoved = false;
+  int touchDragStartX = 0;
+  int touchDragStartY = 0;
+  int touchDragStartScroll = 0;
   // 从播放页返回首页时恢复的焦点
   bool homeReturnValid = false;
   int homeReturnTab = 0;

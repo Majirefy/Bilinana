@@ -4111,6 +4111,81 @@ bool handleTouch(App& app, InputState& in) {
     app.dirty = true;
     return true;
   }
+  // Home grid: finger drag scrolls; a short tap without movement still opens
+  // the card under the finger.
+  if (app.page == Page::Home) {
+    auto maxScroll = [&]() {
+      int n = static_cast<int>(app.homeCards[app.homeTab].size());
+      int rows = (n + COLS - 1) / COLS;
+      int contentH = rows * (CARD_H + GAP_Y) - GAP_Y;
+      return std::max(0, contentH - (BOTTOM - HOME_TOP));
+    };
+    auto openCardAt = [&](int sx, int sy) {
+      int col = (sx - CONTENT_X) / (CARD_W + GAP_X);
+      int row = (sy - HOME_TOP + app.touchDragStartScroll) / (CARD_H + GAP_Y);
+      if (col < 0 || col >= COLS || row < 0) return false;
+      int idx = row * COLS + col;
+      const auto& list = app.homeCards[app.homeTab];
+      if (idx < 0 || idx >= static_cast<int>(list.size())) return false;
+      int cx = CONTENT_X + col * (CARD_W + GAP_X);
+      int cy = HOME_TOP + row * (CARD_H + GAP_Y) - app.touchDragStartScroll;
+      if (sx < cx || sx >= cx + CARD_W || sy < cy || sy >= cy + CARD_H) return false;
+      app.gridFocus = idx;
+      app.zone = Zone::Grid;
+      openPlayer(app, list[idx]);
+      return true;
+    };
+    if (app.touchDragActive) {
+      if (in.touchReleased) {
+        int sx = app.touchDragStartX, sy = app.touchDragStartY;
+        int dy = y - sy;
+        bool moved = app.touchDragMoved || std::abs(dy) > 8;
+        app.touchDragActive = false;
+        app.touchDragMoved = false;
+        if (moved) {
+          app.gridScroll = clampInt(app.touchDragStartScroll - dy, 0, maxScroll());
+          if (app.gridScroll > maxScroll() - 140) loadMoreHome(app);
+        } else {
+          openCardAt(sx, sy);
+        }
+        app.dirty = true;
+        return true;
+      }
+      if (in.touchDown) {
+        int dy = y - app.touchDragStartY;
+        if (std::abs(dy) > 8) app.touchDragMoved = true;
+        if (app.touchDragMoved) {
+          app.gridScroll = clampInt(app.touchDragStartScroll - dy, 0, maxScroll());
+          if (app.gridScroll > maxScroll() - 140) loadMoreHome(app);
+          app.dirty = true;
+        }
+        return true;
+      }
+      return true;
+    }
+    if (in.touchPressed && y >= HOME_TOP && y < BOTTOM && x >= RAIL_W) {
+      int sx = in.touchStartValid ? in.touchStartX : x;
+      int sy = in.touchStartValid ? in.touchStartY : y;
+      app.touchDragActive = true;
+      app.touchDragMoved = false;
+      app.touchDragStartX = sx;
+      app.touchDragStartY = sy;
+      app.touchDragStartScroll = app.gridScroll;
+      if (in.touchReleased) {
+        app.touchDragActive = false;
+        int dy = y - app.touchDragStartY;
+        if (std::abs(dy) > 8) {
+          app.gridScroll = clampInt(app.touchDragStartScroll - dy, 0, maxScroll());
+          app.touchDragMoved = true;
+        } else {
+          openCardAt(sx, sy);
+        }
+        app.dirty = true;
+      }
+      return true;
+    }
+  }
+
   if (!in.touchPressed) return false;
   if (y < PANEL) return false;
 

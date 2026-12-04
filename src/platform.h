@@ -76,6 +76,9 @@ struct InputState {
   bool touchReleased = false;  // 本帧抬起（坐标仍是抬起点）
   int touchX = 0;
   int touchY = 0;
+  int touchStartX = 0;
+  int touchStartY = 0;
+  bool touchStartValid = false;
 
   // 本帧有任何输入动作（用于脏标记重绘）
   bool anyAction() const {
@@ -170,6 +173,8 @@ class Platform {
     int axisX = -1, axisY = -1;
     int axisMinX = 0, axisMaxX = 0, axisMinY = 0, axisMaxY = 0;
     bool touching = false;
+    bool haveStart = false;
+    int startRawX = 0, startRawY = 0;
     bool seen = false;
     bool logged = false;
   };
