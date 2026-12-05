@@ -1,113 +1,111 @@
 # Bilinana
 
-**A native dual-screen Bilibili client for BananaOS on the Anbernic RG DS Plus.**
+**Anbernic RG DS Plus 上基于 BananaOS 的原生双屏哔哩哔哩客户端。**
 
-Bilinana puts video on the top screen and the whole touch interface on the bottom: feed,
-search, history, favourites, playback controls and comments. It is a C++17 application
-built directly for BananaOS's DRM/KMS panels, not an Android wrapper or a stretched
-single-window app.
+上屏放视频和视频信息，下屏放完整的触屏界面：首页、搜索、历史、收藏、播放控制和评论。
+它不是 Android 套壳，也不是把单窗口拉成两块屏，而是用 C++17 直接接管 BananaOS 的两块
+DRM/KMS 屏幕。
 
-- **Current release:** `1.0.0` (frozen 2026-12-05)
-- **Store asset:** [Bilinana-1.0.0-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.0.0/Bilinana-1.0.0-aarch64.zip)
-- **Release:** <https://github.com/Majirefy/Bilinana/releases/tag/v1.0.0>
-- **Store/version policy:** [store/README.md](store/README.md)
+- **当前正式版：** `1.0.0`（2026-12-05 冻结）
+- **Store 发布包：** [Bilinana-1.0.0-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.0.0/Bilinana-1.0.0-aarch64.zip)
+- **Release：** <https://github.com/Majirefy/Bilinana/releases/tag/v1.0.0>
+- **分支与版本约定：** [store/README.md](store/README.md)
 
-![Bilinana home](docs/screenshots/v1-home.png)
+![Bilinana 首页](docs/screenshots/v1-home.png)
 
-## What it does
+## 功能
 
-### Top screen
+### 上屏
 
-- Preview of the focused video while browsing, with a frosted, full-bleed cover backdrop.
-- Video playback through an embedded **libmpv** render context (OpenGL ES on the top
-  panel).
-- Video info: title, UP, stats, tags, description and A/B hints.
-- Optional performance overlay (FPS, cache, bitrate, drops).
+- 浏览时显示焦点视频的预览、标题、UP 主、播放量、简介和标签。
+- 播放时用内嵌 **libmpv** 通过 OpenGL ES 直接渲染到上屏。
+- 背景使用全屏模糊封面，前景封面保持清晰。
+- 可显示 FPS、缓存速度、码率、丢帧等性能角标。
 
-### Bottom screen
+### 下屏
 
-- **Home:** recommendations, popular, ranking, anime, movies and live tabs; three-column
-  cards with a solid pink focus frame; infinite loading.
-- **Search:** video / UP / anime-movie / live results, Chinese pinyin IME, hot words and
-  history.
-- **History / favourites:** account lists with focus and scroll restored when returning
-  from playback.
-- **Player console:** progress, play/pause, seek, quality, speed, danmaku, volume,
-  description, comments, parts and related videos.
-- **Comments:** real avatars, levels, emotes, nested replies, expand/collapse, paging and
-  **load more**; touch scrolling with inertia.
-- **Settings:** account/QR login, default qualities, stats overlay, danmaku, cache info,
-  about and credits.
-- **Live:** stream playback with a two-column danmaku view.
+- **首页：** 推荐 / 热门 / 排行 / 番剧 / 影视 / 直播六个 tab；三列卡片、粉色焦点框、自动续页。
+- **搜索：** 视频 / UP 主 / 番剧影视 / 直播四栏；离线拼音输入法、热门词和搜索历史。
+- **历史 / 收藏：** 登录后加载账号列表；从播放页返回时保留焦点和滚动位置。
+- **播放控制台：** 进度、播放/暂停、快退快进、清晰度、倍速、弹幕、音量、简介、
+  评论、分 P 和相关推荐。
+- **评论：** 真实头像、等级、B 站表情、楼中楼展开/收起、翻页和**加载更多**；
+  支持手指拖动浏览。
+- **设置：** 账号扫码登录、默认清晰度、直播清晰度、性能角标、弹幕、缓存和关于/致谢。
+- **直播：** 上屏直播画面，下屏两栏实时弹幕。
 
-### Input and touch
+### 输入与触摸
 
-- `retrogame_joypad` button and stick mapping for the RG DS Plus.
-- Finger scrolling with inertia on the home/search/history/favourites grids.
-- Touch comment list: drag to scroll, tap a comment to expand replies, tap “load more”.
-- Physical volume keys are reflected by polling BananaOS's volume service.
+- 适配 RG DS Plus 的 `retrogame_joypad` 按键和摇杆。
+- 首页、搜索、历史、收藏的视频网格支持手指拖动和惯性滚动。
+- 评论列表支持拖动；点评论展开楼中楼，点底部按钮加载更多。
+- 实体音量键由 BananaOS 的 `bananad` 处理，应用会轮询系统音量并同步下屏音量条。
 
-## Architecture (BananaOS 0.6.0)
+## 架构
 
-BananaOS has no Wayland/X compositor for apps. Bilinana owns DRM/KMS itself:
+BananaOS 0.6.0 没有给应用使用的 Wayland/X 合成器，所以 Bilinana 自己接管 DRM/KMS：
 
 ```text
-BananaOS menu ──releases DRM/input──> Bilinana
-                                      ├─ BananaDrm: dual DSI panels, dumb buffers, page flips
-                                      ├─ Top: EGL/GBM + libmpv GLES render API (video)
-                                      └─ Bottom: SDL software canvas -> DRM dumb buffer (UI)
+BananaOS 菜单 ──释放 DRM/输入──> Bilinana
+                                  ├─ BananaDrm：双 DSI 屏幕、dumb buffer、page flip
+                                  ├─ 上屏：EGL/GBM + libmpv OpenGL ES 渲染
+                                  └─ 下屏：SDL 软件画布 -> DRM dumb buffer
 ```
 
-- `src/banana_drm.*` — dual-panel KMS setup, dumb-buffer UI, EGL/GBM video surface.
-- `src/platform.*` — `BANANA` platform, evdev input, touch start/drag state, headless mode.
-- `src/video.*` — embedded libmpv, DASH audio/video, danmaku ASS via libass/fontconfig.
-- `src/app.*`, `src/ui.*` — pages, focus/touch handling, cached top preview and card strip.
-- `src/playurl.*` — DASH selection with AVC preference for CPU decoding.
+- `src/banana_drm.*`：双屏 KMS、dumb buffer UI、EGL/GBM 视频 surface。
+- `src/platform.*`：`BANANA` 平台、evdev 输入、触摸起点/拖动状态、无头截图模式。
+- `src/video.*`：内嵌 libmpv、DASH 音视频、libass/fontconfig 弹幕 ASS。
+- `src/app.*`、`src/ui.*`：页面、焦点/触摸、上屏预览和卡片条缓存。
+- `src/playurl.*`：DASH 取流和软解优先 AVC 的选择逻辑。
 
-### Performance notes
+### 性能
 
-UI composition is currently **software rendered**; the top preview, app bar and home card
-strip are cached as textures, and scrolling only blits/offsets them. On the RK3568 this
-takes a scroll frame from roughly 200 ms down to roughly 25–30 ms (about 30 fps).
-A GLES UI backend is the next major step if 60 fps UI is required.
+UI 目前是**软件合成**。上屏预览、顶栏和首页卡片条已经缓存成纹理，滚动时只做纹理偏移和 blit。
+在 RK3568 上，滑动一帧从大约 200ms 降到 **25–30ms（约 30fps）**。
 
-### Video decoding
+如果以后需要 60fps UI，下一步是给 `Canvas` 做一套 GLES 后端，而不是继续堆 SDL 软件缓存。
 
-**Hardware decoding is not available on the current BananaOS kernel.** The kernel has
-`CONFIG_MEDIA_SUPPORT=n`; there is no `/dev/video*`, `/dev/mpp_service` or bound rkvdec
-driver. libmpv therefore runs with CPU decoding (`hwdec=no`), preferring AVC at the same
-quality. 720p AVC is the recommended mode. A custom kernel with V4L2/VDEC (or MPP) and a
-rebuilt libmpv would be required for hardware decoding.
+### 视频解码
 
-## Install
+**当前 BananaOS 内核不支持硬件解码。** 内核 `CONFIG_MEDIA_SUPPORT=n`，没有 `/dev/video*`、
+`/dev/mpp_service`，rkvdec 驱动也没有绑定。实测：
+
+- `v4l2request` 不受当前 libmpv 构建支持，也没有 V4L2 设备；
+- `rkmpp` 报 `Could not create device`；
+- `hwdec=auto` 自动退回软件解码。
+
+所以 Bilinana 使用 `hwdec=no`，同清晰度优先 AVC。**720p AVC 是推荐档位**，1080p/4K
+在 CPU 软解下可能掉帧。要硬解需要自定义内核打开 V4L2/VDEC（或 MPP），再重编 libmpv。
+
+## 安装
 
 ### BananaOS Store
 
-The Store package contains the binary, assets, fonts, CA bundle and its own libmpv/ASS
-runtime libraries. `data/` and `cache/` are kept across updates.
+Store 包含二进制、assets、字体、CA 证书以及自带的 libmpv/ASS 运行库；
+`data/` 和 `cache/` 会在更新时保留。
 
-The catalog entry is in [`store/catalog-entry.json`](store/catalog-entry.json); the release
-asset is the `Bilinana-1.0.0-aarch64.zip` linked above.
+Store catalog 条目在 [`store/catalog-entry.json`](store/catalog-entry.json)，发布资产就是上面的
+`Bilinana-1.0.0-aarch64.zip`。
 
-### Manual Ports install
+### 手动安装到 Ports
 
-Unzip the release into `/data/roms/ports`:
+把 Release 解压到 `/data/roms/ports`：
 
 ```text
 /data/roms/ports/Bilinana.sh
 /data/roms/ports/Bilinana/
 ```
 
-Then restart `banana-ui` once so the new Port appears, or launch it remotely:
+重启一次 `banana-ui` 让新 Port 出现，或者远程启动：
 
 ```sh
 printf '%s\n' /data/roms/ports/Bilinana.sh > /run/banana/launch
 ```
 
-## Build
+## 构建
 
-Build for aarch64 Linux with BananaOS headers/libraries. The tested toolchain is Zig
-0.17.1 targeting `aarch64-linux-gnu.2.41`, with `-DBANANA`:
+目标平台是 aarch64 Linux，使用 BananaOS 的头文件和库。实测工具链是 Zig 0.17.1，
+目标 `aarch64-linux-gnu.2.41`，编译时加 `-DBANANA`：
 
 ```sh
 zig c++ -target aarch64-linux-gnu.2.41 -O2 -std=c++17 -DBANANA -D_REENTRANT \
@@ -116,7 +114,7 @@ zig c++ -target aarch64-linux-gnu.2.41 -O2 -std=c++17 -DBANANA -D_REENTRANT \
   -c src/app.cpp -o build/obj/app.o
 ```
 
-Compile all sources listed in [`BANANAOS.md`](BANANAOS.md), link with:
+完整源文件列表见 [`BANANAOS.md`](BANANAOS.md)，链接时使用：
 
 ```sh
 zig c++ -target aarch64-linux-gnu.2.41 -o build/bili-rg-ds-plus-banana build/obj/*.o \
@@ -125,35 +123,34 @@ zig c++ -target aarch64-linux-gnu.2.41 -o build/bili-rg-ds-plus-banana build/obj
   -Wl,-rpath,'$ORIGIN/../lib/mpv' -Wl,-rpath,/usr/lib -no-pie
 ```
 
-Runtime pieces are staged by [`store/package.sh`](store/package.sh); see
-[`store/README.md`](store/README.md) for the self-contained layout.
+运行库由 [`store/package.sh`](store/package.sh) 打包，目录约定见
+[`store/README.md`](store/README.md)。
 
-## Controls
+## 键位
 
-| Context | Input |
+| 场景 | 操作 |
 |---|---|
-| Browse | D-pad/stick move focus; A open; B back; X refresh; Y search; L1/R1 tab; START settings |
-| Player | D-pad left panel; A play/pause; B back; X danmaku; L1/R1 right tab; SELECT confirm; L2/R2 nested replies |
-| Comments | Finger drag scroll; tap comment to expand; tap bottom button to load more |
-| Settings | Up/down select; A change; START twice quit |
+| 浏览 | 十字键/摇杆移动焦点；A 打开；B 返回；X 刷新；Y 搜索；L1/R1 切 tab；START 设置 |
+| 播放 | 十字键操作左侧功能区；A 播放/暂停；B 返回；X 弹幕；L1/R1 右栏；SELECT 确认；L2/R2 楼中楼翻页 |
+| 评论 | 手指拖动滚动；点评论展开；点底部按钮加载更多 |
+| 设置 | 上下选择；A 修改；START 连按两次退出 |
 
-## Limitations
+## 已知限制
 
-- Validated on **RG DS Plus / BananaOS 0.6.0**; other BananaOS handhelds/firmware are not
-  regression-tested.
-- No hardware video decode on the stock kernel; 1080p/4K CPU decoding can stutter.
-- Bilibili APIs are unofficial and can be rate-limited or region-blocked.
-- Store catalog publication is separate from the GitHub release; merge
-  `store/catalog-entry.json` into the BananaOS Store catalog.
-- UI is software-composited; the next performance step is a GLES UI backend.
+- 只在 **RG DS Plus / BananaOS 0.6.0** 上完整验证；其他 BananaOS 掌机/固件未做回归。
+- 当前内核没有硬件视频解码，1080p/4K CPU 软解可能卡顿。
+- B 站接口是非公开 Web API，可能遇到风控、限流或地区限制。
+- GitHub Release 和 Store catalog 发布是两个步骤；后者需要把
+  `store/catalog-entry.json` 合并进 BananaOS Store catalog。
+- UI 仍是软件合成；GLES UI 后端是下一阶段性能工作。
 
-## Credits and licence
+## 致谢与许可
 
-Bilinana is based on the original **BiliRGDSPlus** project by **摸鱼王Pisce**
-(<https://github.com/pisce188/Bili-RG-DS-Plus>), adapted for BananaOS by **Majirefy**.
+Bilinana 基于 **摸鱼王Pisce** 的原项目 **BiliRGDSPlus**
+（<https://github.com/pisce188/Bili-RG-DS-Plus>），由 **Majirefy** 适配 BananaOS。
 
-Thanks to **知喵~** for底层支持 and **Augix频道** for频道支持. Store/about pages include
-follow buttons for all four creators.
+感谢 **知喵~** 的底层支持和 **Augix频道** 的频道支持。设置里的“关于”页面保留了四位作者的
+B 站关注按钮。
 
-The project is distributed under the licence in [`LICENSE`](LICENSE). Third-party notices
-are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+项目许可证见 [`LICENSE`](LICENSE)，第三方组件说明见
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
