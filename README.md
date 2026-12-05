@@ -81,22 +81,31 @@ UI 目前是**软件合成**。上屏预览、顶栏和首页卡片条已经缓�
 
 ### BananaOS Store
 
-Store 包含二进制、assets、字体、CA 证书以及自带的 libmpv/ASS 运行库；
-`data/` 和 `cache/` 会在更新时保留。
+**不需要装到 Ports。** Store 包会安装到：
 
-Store catalog 条目在 [`store/catalog-entry.json`](store/catalog-entry.json)，发布资产就是上面的
+```text
+/data/store/apps/bilinana/
+/data/store/tiles/Bilinana.sh   # Store 自动创建
+```
+
+Store 包含二进制、assets、字体、CA 证书以及自带的 libmpv/ASS 运行库；
+`data/` 和 `cache/` 会在更新时保留。catalog 条目在
+[`store/catalog-entry.json`](store/catalog-entry.json)，发布资产是上面的
 `Bilinana-1.0.0-aarch64.zip`。
 
-### 手动安装到 Ports
+目前还需要把 `catalog-entry.json` 合并进 BananaOS 的上游 catalog，Store 里才会出现
+Bilinana 条目；提交分支已经准备好，见 `store/README.md`。
 
-把 Release 解压到 `/data/roms/ports`：
+### 手动安装到 Ports（仅调试）
+
+如果只想临时测试、不走 Store，也可以把 Release 解压到 `/data/roms/ports`：
 
 ```text
 /data/roms/ports/Bilinana.sh
 /data/roms/ports/Bilinana/
 ```
 
-重启一次 `banana-ui` 让新 Port 出现，或者远程启动：
+这只是调试入口，不是正式安装方式。重启一次 `banana-ui` 让新 Port 出现，或者远程启动：
 
 ```sh
 printf '%s\n' /data/roms/ports/Bilinana.sh > /run/banana/launch
