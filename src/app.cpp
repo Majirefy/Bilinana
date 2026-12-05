@@ -262,7 +262,20 @@ SDL_Texture* roundedCoverTexture(App& app, const std::string& url, int radius,
 
 SDL_Texture* coverTextureFor(App& app, const Card& card, bool big = false) {
   if (card.cover.empty()) return nullptr;
-  if (big) return roundedCoverTexture(app, card.cover, 18, 600.0f / 338.0f, "topcover", 960);
+  if (big) {
+    // Render the rounded cover at its destination width so the 18 px outline
+    // and the alpha-rounded image have the same corner radius on screen.
+    const float aspect = 600.0f / 338.0f;
+    std::string hi = coverVariantPath(app.paths, card.cover, 1280, 720);
+    if (fileReadable(hi))
+      return app.canvas.imageRounded(hi, "topcover2-hi:" + hi, 600, 18, aspect);
+    ensureImageDownload(app, card.cover, 1280, 720);
+    std::string lo = coverVariantPath(app.paths, card.cover, 480, 270);
+    if (fileReadable(lo))
+      return app.canvas.imageRounded(lo, "topcover2-lo:" + lo, 600, 14, aspect);
+    ensureImageDownload(app, card.cover, 480, 270);
+    return nullptr;
+  }
   std::string path = coverVariantPath(app.paths, card.cover, 480, 270);
   if (!fileReadable(path)) {
     ensureImageDownload(app, card.cover, 480, 270);
