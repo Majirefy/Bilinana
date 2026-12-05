@@ -47,3 +47,23 @@ Only after this probe is confirmed on hardware:
 2. upload them as GL textures;
 3. compose scroll by GPU texture offset;
 4. keep a software fallback via an env flag.
+
+## Result — 2026-12-05
+
+Hardware: RG DS Plus, BananaOS 0.6.0, kernel `7.2.7-banana`.
+
+```text
+[INFO] banana drm: DSI-1 1024x768 crtc=71
+[INFO] banana drm: DSI-2 1024x768 crtc=72
+[INFO] banana drm: bottom EGL/GBM ready 1024x768
+[INFO] banana drm: ready top DSI-2 1024x768 bottom DSI-1 1024x768
+[INFO] banana drm: bottom GL probe flip=1 fb=83
+[INFO] gles probe: ok
+banana-ui: game ended after 6 s (status 0), ...
+```
+
+The bottom panel was driven by EGL/GBM and the page flip succeeded. The probe exits
+cleanly and the menu returns. This unblocks Phase 1 (raw RGBA layers + texture upload).
+
+Test artifact: `/data/roms/ports/GLESProbe.sh` and
+`/data/bili-test/prebuilt/bili-gles-probe` on the handheld.
