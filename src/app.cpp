@@ -325,7 +325,7 @@ void drawKeycap(Canvas& c, int x, int y, const std::string& label) {
   SDL_Rect r{x, y, w, 28};
   c.roundRect(r, 8, theme::SURFACE3);
   c.roundRectOutline(r, 8, 1, theme::LINE);
-  c.textCenter(label, x + w / 2, y + (28 - c.lineHeight(15)) / 2, theme::TEXT_DIM, 15);
+  c.textCenter(label, x + w / 2, y + (28 - c.textHeight(15)) / 2, theme::TEXT_DIM, 15);
 }
 
 struct Hit {
@@ -627,11 +627,11 @@ void drawTop(App& app) {
   int by = 654;
   drawKeycap(c, ix, by, "A");
   int kw = std::max(30, c.measure("A", 15) + 16);
-  c.text("开始播放", ix + kw + 8, by + 4, theme::TEXT_DIM, 14);
+  c.text("开始播放", ix + kw + 8, by + 14 - c.textHeight(14) / 2, theme::TEXT_DIM, 14);
   int bx2 = ix + kw + 8 + c.measure("开始播放", 14) + 16;
   drawKeycap(c, bx2, by, "B");
   int bw2 = std::max(30, c.measure("B", 15) + 16);
-  c.text("返回", bx2 + bw2 + 8, by + 4, theme::TEXT_DIM, 14);
+  c.text("返回", bx2 + bw2 + 8, by + 14 - c.textHeight(14) / 2, theme::TEXT_DIM, 14);
 
   // 播放页：mpv 窗口尚未出首帧时，上屏保持 loading，避免黑屏/窗口闪跳。
   if (app.page == Page::Player && !app.vid.firstFrame) {
@@ -843,14 +843,18 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
     int kw = h.first == "D-PAD" ? 22 : std::max(30, c.measure(h.first, 15) + 16);
     return kw + 8 + c.measure(h.second, 17) + 26;
   };
-  const int hintTop = MODE_Y + (MODE_H - c.lineHeight(17)) / 2 + 3;
+  // The hint label shares the keycap label's optical center, which itself is
+  // centered with the actual TTF glyph height (not the 1.45x line box).
+  const int keycapY = MODE_Y + (MODE_H - 28) / 2;
+  const int keyCenter = keycapY + 14;  // center of the 28 px keycap
+  const int hintTop = keyCenter - c.textHeight(17) / 2;
   auto drawHint = [&](const std::pair<std::string, std::string>& h, int x) {
     int kw = 0;
     if (h.first == "D-PAD") {
       drawDpadIcon(c, x + 2, MODE_Y + (MODE_H - 18) / 2, 18, theme::TEXT_DIM);
       kw = 22;
     } else {
-      drawKeycap(c, x, MODE_Y + (MODE_H - 28) / 2, h.first);
+      drawKeycap(c, x, keycapY, h.first);
       kw = std::max(30, c.measure(h.first, 15) + 16);
     }
     c.text(h.second, x + kw + 8, hintTop, theme::TEXT_DIM, 17);
@@ -868,8 +872,7 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
   if (split > 0 && rx < x + 24) rx = x + 24;
   for (int i = split; i < static_cast<int>(hints.size()); ++i) rx = drawHint(hints[i], rx);
 
-  c.textRight(right, W - PAD, MODE_Y + (MODE_H - c.lineHeight(16)) / 2 + 3,
-              theme::TEXT_FAINT, 16);
+  c.textRight(right, W - PAD, keyCenter - c.textHeight(16) / 2, theme::TEXT_FAINT, 16);
 }
 
 // ---------------------------------------------------------------- 卡片

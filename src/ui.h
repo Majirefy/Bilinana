@@ -55,6 +55,7 @@ class Canvas {
 
   TTF_Font* fontAt(int size);
   int lineHeight(int size);
+  int textHeight(int size);
   int measure(const std::string& utf8, int size);
   int textWidth(const std::string& utf8, int size) { return measure(utf8, size); }
 

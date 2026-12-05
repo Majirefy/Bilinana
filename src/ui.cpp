@@ -93,6 +93,11 @@ TTF_Font* Canvas::fontAt(int size) {
 
 int Canvas::lineHeight(int size) { return static_cast<int>(size * 1.45f); }
 
+int Canvas::textHeight(int size) {
+  TTF_Font* f = fontAt(size);
+  return f ? TTF_FontHeight(f) : size;
+}
+
 static bool emojiStart(uint32_t cp) {
   return (cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x2600 && cp <= 0x27BF) ||
          (cp >= 0x2B00 && cp <= 0x2BFF) || (cp >= 0x2190 && cp <= 0x21FF) ||
