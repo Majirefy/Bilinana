@@ -3108,7 +3108,7 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
       {"L1/R1", "右栏"}};
   // Parts are selected directly by tapping a row; do not advertise a SELECT action there.
   if (app.rightTab != RT_PARTS) hints.push_back({"SELECT", selHint});
-  hints.push_back({"L2/R2", "楼中楼翻页"});
+  if (app.rightTab == RT_COMMENTS) hints.push_back({"L2/R2", "楼中楼翻页"});
   drawModeBar(app, hints, "", 4);
 }
 
