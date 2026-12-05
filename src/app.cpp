@@ -2898,7 +2898,7 @@ void drawPlayer(App& app) {
                         : (app.rightTab == RT_PARTS ? "切分P" : "播放视频"));
   drawModeBar(app,
               {{"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
-               {"L1/R1", "右栏"}, {"START", "清晰度"}, {"SELECT", selHint},
+               {"L1/R1", "右栏"}, {"SELECT", selHint},
                {"L2/R2", "楼中楼翻页"}},
               "", 4);
 }
@@ -3524,14 +3524,6 @@ bool handlePlayer(App& app, InputState& in) {
     Page back = playerBackPage(app);
     fq::logInfo("player B -> %d", (int)back);
     go(app, back);
-    return true;
-  }
-  if (tap(in, Btn::Start)) {
-    app.showQuality = true;
-    app.qualityFocus = 0;
-        { static const int optIndex[] = {5, 4, 0, 1, 2, 3};
-          for (int i = 0; i < 6; ++i) if (optIndex[i] == app.quality) app.qualityFocus = i; }
-    app.dirty = true;
     return true;
   }
   if (tap(in, Btn::X)) {
