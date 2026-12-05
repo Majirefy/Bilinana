@@ -2780,7 +2780,7 @@ void drawDynamicPage(App& app) {
   }
 }
 
-void drawPlayer(App& app, bool skipComments = false) {
+void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) {
   Canvas& c = app.canvas;
   c.rect(SDL_Rect{0, PANEL, W, PANEL}, theme::BG);
 
@@ -2788,23 +2788,26 @@ void drawPlayer(App& app, bool skipComments = false) {
   drawChevron(c, 38, PANEL + 30, 22, theme::TEXT_DIM, true);
   c.paragraph(app.cur.title, 64, PANEL + 22, 392, 40, theme::TEXT, 30, 2);
   c.textEllipsis(app.cur.up + "  ·  " + app.cur.meta, 66, PANEL + 100, 390, theme::TEXT_FAINT, 18);
-  if (app.vid.active() && app.showStats) {
-    char sbuf[160];
-    snprintf(sbuf, sizeof(sbuf), "FPS %.0f · CACHE %.1fM/s (%.0fs) · BIT %.1fM · DROP %lld",
-             app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
-             app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur, sourceBitrate(app) / 1000000.0, app.vid.drops);
-    c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
-  }
+  if (!skipProgress) {
+    if (app.vid.active() && app.showStats) {
+      char sbuf[160];
+      snprintf(sbuf, sizeof(sbuf), "FPS %.0f · CACHE %.1fM/s (%.0fs) · BIT %.1fM · DROP %lld",
+               app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
+               app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur,
+               sourceBitrate(app) / 1000000.0, app.vid.drops);
+      c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
+    }
 
-  // 进度
-  int bx = 24, by = PANEL + 152, bw = 432;
-  c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
-  double ratio = app.dur > 0 ? app.pos / app.dur : 0;
-  ratio = std::max(0.0, std::min(1.0, ratio));
-  if (ratio > 0) c.roundRect(SDL_Rect{bx, by, static_cast<int>(bw * ratio), 8}, 4, theme::ACCENT);
-  c.circle(bx + static_cast<int>(bw * ratio), by + 4, 8, WHITE);
-  c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
-  c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
+    // 进度
+    int bx = 24, by = PANEL + 152, bw = 432;
+    c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
+    double ratio = app.dur > 0 ? app.pos / app.dur : 0;
+    ratio = std::max(0.0, std::min(1.0, ratio));
+    if (ratio > 0) c.roundRect(SDL_Rect{bx, by, static_cast<int>(bw * ratio), 8}, 4, theme::ACCENT);
+    c.circle(bx + static_cast<int>(bw * ratio), by + 4, 8, WHITE);
+    c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
+    c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
+  }
 
   // 传输键
   int cy = PANEL + 236;
@@ -3205,6 +3208,52 @@ static SDL_Texture* playerCommentLayerTexture(App& app) {
         readTextureLayer(c, tex, 1024, totalH, app.glesCardsLayer);
       texH = totalH;
       texKey = key;
+    }
+  }
+  return tex;
+}
+
+static SDL_Texture* playerProgressLayerTexture(App& app) {
+  Canvas& c = app.canvas;
+  static SDL_Texture* tex = nullptr;
+  static std::string key;
+  char kb[192];
+  std::snprintf(kb, sizeof kb, "%d|%d|%d|%d|%d|%d|%lld", (int)app.pos, (int)app.dur,
+                app.vid.active() ? 1 : 0, app.showStats ? 1 : 0, (int)app.vid.fps,
+                (int)app.vid.cacheSpeed, (long long)app.vid.drops);
+  std::string nk = kb;
+  if (!tex || nk != key) {
+    if (!tex) tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_TARGET, 1024, 768);
+    if (tex) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), tex);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), 0, 0, 0, 0);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      if (app.vid.active() && app.showStats) {
+        char sbuf[160];
+        snprintf(sbuf, sizeof(sbuf), "FPS %.0f · CACHE %.1fM/s (%.0fs) · BIT %.1fM · DROP %lld",
+                 app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
+                 app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur,
+                 sourceBitrate(app) / 1000000.0, app.vid.drops);
+        c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
+      }
+      int bx = 24, by = PANEL + 152, bw = 432;
+      c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
+      double ratio = app.dur > 0 ? app.pos / app.dur : 0;
+      ratio = std::max(0.0, std::min(1.0, ratio));
+      if (ratio > 0) c.roundRect(SDL_Rect{bx, by, (int)(bw * ratio), 8}, 4, theme::ACCENT);
+      c.circle(bx + (int)(bw * ratio), by + 4, 8, WHITE);
+      c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
+      c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, tex, 1024, 768, app.glesOverlayLayer);
+      key = nk;
     }
   }
   return tex;
@@ -7165,19 +7214,19 @@ void render(App& app) {
                           !app.detail.loading && !app.tabCommentsLoading;
   if (glesPlayer) {
     static std::string playerChromeKey;
-    std::string pk = std::to_string(app.inputSeq) + "|" + std::to_string((int)app.pos) +
-                     "|" + std::to_string((int)app.dur) + "|" + (app.playing ? "1" : "0") +
+    std::string pk = std::to_string(app.inputSeq) + "|" + (app.playing ? "1" : "0") +
                      "|" + std::to_string(app.rightTab) + "|" + std::to_string((int)app.zone) +
                      "|" + std::to_string(app.playerSettingRow) + "|" +
                      std::to_string(app.quality) + "|" + std::to_string(app.volume) +
                      "|" + (app.showStats ? "1" : "0") + "|" + (app.danmaku ? "1" : "0") +
                      "|" + nowClockString();
     if (pk != playerChromeKey) {
-      drawPlayer(app, true);
+      drawPlayer(app, true, true);
       readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
       playerChromeKey = pk;
     }
     playerCommentLayerTexture(app);
+    playerProgressLayerTexture(app);
   }
 
   if (getenv("BILIRGDS_GLES_COMPOSITE")) {
@@ -7255,7 +7304,7 @@ void render(App& app) {
       app.plat.presentBottomGles(app.glesChromeLayer, noCards, 0, 0, 0, 0, 0);
     } else if (glesPlayer) {
       app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, 0, 90, 1024, 560,
-                                 app.bodyScroll);
+                                 app.bodyScroll, &app.glesOverlayLayer);
     } else {
       int gridTop = app.page == Page::Search ? SEARCH_GRID_TOP : HOME_TOP;
       int scroll = app.page == Page::Search ? app.searchResultScroll

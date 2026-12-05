@@ -320,7 +320,7 @@ struct App {
   double playRate = 1.0;
 
   int bodyScroll = 0;
-  GlesLayer glesTopLayer, glesCardsLayer, glesChromeLayer;
+  GlesLayer glesTopLayer, glesCardsLayer, glesChromeLayer, glesOverlayLayer;
   int commentPage = 1;
   bool commentLoadingMore = false;
   bool commentHasMore = false;

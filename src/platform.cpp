@@ -310,10 +310,12 @@ void Platform::setTopVisible(bool v) {
 }
 
 void Platform::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
-                                 int cardsX, int cardsY, int cardsW, int cardsH, int scrollY) {
+                                 int cardsX, int cardsY, int cardsW, int cardsH, int scrollY,
+                                 const duo::GlesLayer* overlay) {
 #ifdef BANANA
   if (headless_) return;
-  if (drm_.presentBottomGles(chrome, cards, cardsX, cardsY, cardsW, cardsH, scrollY, false)) {
+  if (drm_.presentBottomGles(chrome, cards, cardsX, cardsY, cardsW, cardsH, scrollY, false,
+                              overlay)) {
     glesBottomActive_ = true;
   }
 #else

@@ -110,7 +110,8 @@ class Platform {
   // Experimental hybrid compositor: present the bottom panel from cached RGBA
   // layers. Calling this suppresses the software bottom blit for this frame.
   void presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
-                         int cardsX, int cardsY, int cardsW, int cardsH, int scrollY);
+                         int cardsX, int cardsY, int cardsW, int cardsH, int scrollY,
+                         const duo::GlesLayer* overlay = nullptr);
   void presentTopGles(const duo::GlesLayer& top);
   // 打印 /dev/input 下所有 event 设备的名称与能力（诊断触摸屏用）
   static void dumpInputs();

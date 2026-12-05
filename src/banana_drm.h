@@ -21,7 +21,7 @@ class BananaDrm {
   // Experimental Phase 2: compose chrome + card layers on the bottom GPU.
   bool presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
                          int cardsX, int cardsY, int cardsW, int cardsH, int scrollY,
-                         bool wait = true);
+                         bool wait = true, const duo::GlesLayer* overlay = nullptr);
   bool presentTopGles(const duo::GlesLayer& top, bool wait = true);
   bool waitFlips(int count);
   void setVideoActive(bool on) { videoActive_ = on; }
@@ -62,8 +62,8 @@ class BananaDrm {
   uint32_t fbBottomPrev_ = 0;
   void* boBottomPrev_ = nullptr;
   unsigned glProgram_ = 0;
-  unsigned glTex_[2] = {0, 0};
-  uint64_t glTexVersion_[2] = {0, 0};
+  unsigned glTex_[3] = {0, 0, 0};
+  uint64_t glTexVersion_[3] = {0, 0, 0};
   bool glBottomReady_ = false;
   unsigned glTopProgram_ = 0;
   unsigned glTopTex_ = 0;

@@ -28,3 +28,22 @@ present 11.0ms
 Known limitation: while video is playing, `pos` is part of the chrome key, so the full
 player chrome is rebuilt about once per second (progress/time update). That frame is
 expensive; splitting the dynamic progress area into its own small layer is the next step.
+
+## Phase 3.1 — dynamic progress overlay
+
+The player chrome no longer includes the progress bar / time / stats. Those are built into
+a small transparent 1024×768 overlay layer and blended by GL after the comment layer. The
+chrome key no longer contains `pos`, so playback does not rebuild the full player once per
+second.
+
+This exposed an ABI bug during testing (adding an App field without a full rebuild caused a
+crash in `Canvas::fill`); a full clean rebuild fixed it and the player path is stable again.
+
+Verified continuous comment scroll with the overlay enabled:
+
+```text
+fps 56.0
+frame 16.8ms
+render 5.4–5.6ms
+present 11.0–11.2ms
+```

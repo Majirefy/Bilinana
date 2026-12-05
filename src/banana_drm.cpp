@@ -269,7 +269,7 @@ static GLuint bdShader(GLenum type, const char* src) {
 
 bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
                                   int cardsX, int cardsY, int cardsW, int cardsH,
-                                  int scrollY, bool wait) {
+                                  int scrollY, bool wait, const duo::GlesLayer* overlay) {
   if (!eglDpy_ || !eglSurfBottom_ || !eglCtxBottom_ || !chrome.valid()) return false;
   EGLDisplay dpy = (EGLDisplay)eglDpy_;
   EGLSurface surf = (EGLSurface)eglSurfBottom_;
@@ -290,8 +290,8 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (!ok) return false;
     glProgram_ = p;
-    glGenTextures(2, glTex_);
-    for (int i = 0; i < 2; ++i) {
+    glGenTextures(3, glTex_);
+    for (int i = 0; i < 3; ++i) {
       glBindTexture(GL_TEXTURE_2D, glTex_[i]);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -313,6 +313,7 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
   };
   upload(0, chrome);
   upload(1, cards);
+  if (overlay) upload(2, *overlay);
   glViewport(0, 0, (int)bottom_.w, (int)bottom_.h);
   glClearColor(0.05f, 0.05f, 0.06f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
@@ -350,6 +351,12 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
       float v1 = (float)(scrollY + cardsH) / cards.h;
       quad(glTex_[1], cardsX, cardsY, cardsW, cardsH, 0, v0, 1, v1);
     }
+    glDisable(GL_BLEND);
+  }
+  if (overlay && overlay->valid()) {
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    quad(glTex_[2], 0, 0, (int)bottom_.w, (int)bottom_.h, 0, 0, 1, 1);
     glDisable(GL_BLEND);
   }
   glDisableVertexAttribArray(pos);
@@ -593,7 +600,7 @@ void BananaDrm::shutdown() {
   if (fbTopGlesPrev_) { uint32_t id = fbTopGlesPrev_; xioctl(fd_, DRM_IOCTL_MODE_RMFB, &id); fbTopGlesPrev_ = 0; }
   if (eglDpy_ && eglCtx_) { eglMakeCurrent((EGLDisplay)eglDpy_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT); }
   if (glBottomReady_) {
-    glDeleteTextures(2, glTex_);
+    glDeleteTextures(3, glTex_);
     if (glProgram_) glDeleteProgram(glProgram_);
     glBottomReady_ = false;
   }
