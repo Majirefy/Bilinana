@@ -2669,7 +2669,7 @@ void drawDynamicPage(App& app) {
       if (ry + h < rv.y) { ry += h; continue; }
       if (ry > rv.y + rv.h) break;
       bool sel = i == app.dynCommentCursor;
-      SDL_Rect row{rightX + 8, ry - 4, rightW - 16, h - 4};
+      SDL_Rect row{rightX + 8, ry - 4, rightW - 16, h};
       if (sel) {
         c.roundRect(row, 12, theme::SURFACE2);
         c.roundRectOutline(row, 12, 1, theme::withAlpha(theme::ACCENT, 150));
@@ -2957,7 +2957,7 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
           if (ry + h < view.y) { ry += h; continue; }
           if (ry > view.y + view.h) break;
           bool sel = i == app.commentCursor;
-          SDL_Rect row{view.x + 2, ry - 4, view.w - 4, h - 4};
+          SDL_Rect row{view.x + 2, ry - 4, view.w - 4, h};
           if (sel) {
             c.roundRect(row, 12, theme::SURFACE2);
             c.roundRectOutline(row, 12, 2, theme::ACCENT);
@@ -3040,10 +3040,10 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
       for (int i = 0; i < static_cast<int>(rec.size()); ++i) {
         int iy = view.y + 6 + i * 82 - app.rightScroll;
         if (iy + 82 < view.y || iy > view.y + view.h) continue;
-        SDL_Rect rowRect{panel.x + 10, iy - 4, panel.w - 20, 78};
+        SDL_Rect rowRect{panel.x + 18, iy - 4, panel.w - 36, 78};
         if (i == app.rightCursor) {
           c.roundRect(rowRect, 12, theme::SURFACE2);
-          c.roundRectOutline(rowRect, 12, 1, theme::withAlpha(theme::ACCENT, 120));
+          c.roundRectOutline(rowRect, 12, 2, theme::ACCENT);
         }
         SDL_Rect cov{panel.x + 16, iy, 116, 66};
         drawCardCover(app, cov, rec[i], false);
@@ -3146,7 +3146,7 @@ static SDL_Texture* playerCommentLayerTexture(App& app) {
         int h = commentHeight(c, cm, textW, cm.expanded);
         if (ry + h > totalH) break;
         bool sel = i == app.commentCursor;
-        SDL_Rect row{panelX + 18, ry - 4, panelW - 32, h - 4};
+        SDL_Rect row{panelX + 18, ry - 4, panelW - 36, h};
         if (sel) {
           c.roundRect(row, 12, theme::SURFACE2);
           c.roundRectOutline(row, 12, 2, theme::ACCENT);
