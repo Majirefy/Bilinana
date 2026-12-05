@@ -124,6 +124,7 @@ class Canvas {
   void drawCacheRotated(int cx, int cy, double angle);
   bool cacheReady() const { return cache_ != nullptr; }
   bool cacheMatches(int w, int h) const { return cache_ && cacheW_ == w && cacheH_ == h; }
+  SDL_Texture* cacheTexture() const { return cache_; }
   void dropCache();
 
   SDL_Renderer* renderer() const { return ren_; }

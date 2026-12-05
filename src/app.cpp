@@ -914,7 +914,7 @@ void drawCard(App& app, const Card& card, int x, int y, bool focused) {
 }
 
 // ---------------------------------------------------------------- 首页
-void drawHome(App& app) {
+void drawHomeTabs(App& app) {
   Canvas& c = app.canvas;
   auto tabs = homeTabs();
 
@@ -932,6 +932,12 @@ void drawHome(App& app) {
                  on ? 23 : 22);
     if (on) c.roundRect(SDL_Rect{tx + tabW / 2 - 18, PANEL + APPBAR_H + 43, 36, 4}, 2, theme::ACCENT);
   }
+
+}
+
+void drawHome(App& app) {
+  Canvas& c = app.canvas;
+  drawHomeTabs(app);
 
   const auto& list = app.homeCards[app.homeTab];
   if (list.empty()) {
@@ -984,6 +990,9 @@ void drawHome(App& app) {
       }
       SDL_SetRenderTarget(c.renderer(), prev);
       SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      if (getenv("BILIRGDS_GLES_LAYERS")) {
+        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
+      }
       stripW = sw;
       stripH = contentH;
       stripKey = key;
@@ -6833,11 +6842,28 @@ void render(App& app) {
       drawTop(app);
       drawAppBar(app);
       c.endCache();
+      if (getenv("BILIRGDS_GLES_LAYERS") && c.cacheTexture()) {
+        readTextureLayer(c, c.cacheTexture(), W, PANEL + APPBAR_H, app.glesTopLayer);
+      }
       topKey = key;
     }
     c.drawCacheOpaque(0, 0);
   }
   double pt2 = fq::nowSeconds();
+
+  if (getenv("BILIRGDS_GLES_LAYERS") && app.page == Page::Home) {
+    static std::string chromeKey;
+    std::string ck = std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
+                     std::to_string(static_cast<int>(app.zone)) + "|" + nowClockString();
+    if (ck != chromeKey) {
+      drawRail(app);
+      drawAppBar(app);
+      drawHomeTabs(app);
+      drawBrowseModeBar(app);
+      readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
+      chromeKey = ck;
+    }
+  }
 
   if (app.page == Page::Live) {
     drawLiveBottom(app);
@@ -6879,6 +6905,20 @@ void render(App& app) {
   if (app.showLogin) drawLogin(app);
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
+  if (getenv("BILIRGDS_DUMP_LAYERS")) {
+    static bool dumped = false;
+    if (!dumped && app.glesTopLayer.valid() && app.glesCardsLayer.valid() &&
+        app.glesChromeLayer.valid()) {
+      dumped = true;
+      bool a = writeLayerPPM(app.glesTopLayer, app.paths.data + "/gles-top.ppm");
+      bool b = writeLayerPPM(app.glesCardsLayer, app.paths.data + "/gles-cards.ppm");
+      bool d = writeLayerPPM(app.glesChromeLayer, app.paths.data + "/gles-chrome.ppm");
+      fq::logInfo("gles layers dump top=%d cards=%d chrome=%d dims=%dx%d/%dx%d/%dx%d",
+                  a ? 1 : 0, b ? 1 : 0, d ? 1 : 0, app.glesTopLayer.w, app.glesTopLayer.h,
+                  app.glesCardsLayer.w, app.glesCardsLayer.h, app.glesChromeLayer.w,
+                  app.glesChromeLayer.h);
+    }
+  }
   if (prof) {
     double pt3 = fq::nowSeconds();
     fq::logInfo("profile fill=%.1f top=%.1f content=%.1f total=%.1f page=%d",

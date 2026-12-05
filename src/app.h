@@ -11,6 +11,7 @@
 #include "core.h"
 #include "data.h"
 #include "danmaku.h"
+#include "gles_layer.h"
 #include "live.h"
 #include "ime.h"
 #include "mock.h"
@@ -319,6 +320,7 @@ struct App {
   double playRate = 1.0;
 
   int bodyScroll = 0;
+  GlesLayer glesTopLayer, glesCardsLayer, glesChromeLayer;
   int commentPage = 1;
   bool commentLoadingMore = false;
   bool commentHasMore = false;
