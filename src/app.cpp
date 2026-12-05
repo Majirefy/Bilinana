@@ -262,7 +262,20 @@ SDL_Texture* roundedCoverTexture(App& app, const std::string& url, int radius,
 
 SDL_Texture* coverTextureFor(App& app, const Card& card, bool big = false) {
   if (card.cover.empty()) return nullptr;
-  if (big) return roundedCoverTexture(app, card.cover, 18, 600.0f / 338.0f, "topcover", 960);
+  if (big) {
+    // Render the rounded cover at its destination width so the 18 px outline
+    // and the alpha-rounded image have the same corner radius on screen.
+    const float aspect = 600.0f / 338.0f;
+    std::string hi = coverVariantPath(app.paths, card.cover, 1280, 720);
+    if (fileReadable(hi))
+      return app.canvas.imageRounded(hi, "topcover2-hi:" + hi, 600, 18, aspect);
+    ensureImageDownload(app, card.cover, 1280, 720);
+    std::string lo = coverVariantPath(app.paths, card.cover, 480, 270);
+    if (fileReadable(lo))
+      return app.canvas.imageRounded(lo, "topcover2-lo:" + lo, 600, 14, aspect);
+    ensureImageDownload(app, card.cover, 480, 270);
+    return nullptr;
+  }
   std::string path = coverVariantPath(app.paths, card.cover, 480, 270);
   if (!fileReadable(path)) {
     ensureImageDownload(app, card.cover, 480, 270);
@@ -914,7 +927,7 @@ void drawCard(App& app, const Card& card, int x, int y, bool focused) {
 }
 
 // ---------------------------------------------------------------- 首页
-void drawHome(App& app) {
+void drawHomeTabs(App& app) {
   Canvas& c = app.canvas;
   auto tabs = homeTabs();
 
@@ -933,21 +946,15 @@ void drawHome(App& app) {
     if (on) c.roundRect(SDL_Rect{tx + tabW / 2 - 18, PANEL + APPBAR_H + 43, 36, 4}, 2, theme::ACCENT);
   }
 
+}
+
+static SDL_Texture* homeCardsTexture(App& app) {
+  Canvas& c = app.canvas;
   const auto& list = app.homeCards[app.homeTab];
   if (list.empty()) {
-    if (app.homeLoading[app.homeTab]) {
-      c.textCenter("正在加载…", W / 2, HOME_TOP + 120, theme::TEXT_DIM, 24);
-    } else if (app.homeError[app.homeTab]) {
-      c.textCenter("加载失败", W / 2, HOME_TOP + 96, theme::TEXT, 26);
-      c.paragraph(app.homeErr[app.homeTab], CONTENT_X + 120, HOME_TOP + 140, CONTENT_W - 240, 28,
-                  theme::TEXT_FAINT, 19, 2);
-      c.textCenter("按 A 重试", W / 2, HOME_TOP + 220, theme::ACCENT, 21);
-    }
-    return;
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
   }
-  // Cache the whole card strip. During a swipe only this texture is offset;
-  // redrawing 9-12 cards (textures, text, pink focus ring) costs ~37 ms on the
-  // RK3568, while blitting the cached strip costs a couple of ms.
   static SDL_Texture* strip = nullptr;
   static int stripW = 0, stripH = 0;
   static std::string stripKey;
@@ -984,19 +991,46 @@ void drawHome(App& app) {
       }
       SDL_SetRenderTarget(c.renderer(), prev);
       SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))) {
+        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
+      }
       stripW = sw;
       stripH = contentH;
       stripKey = key;
     }
   }
+  return strip;
+}
+
+
+void drawHome(App& app) {
+  Canvas& c = app.canvas;
+  drawHomeTabs(app);
+
+  const auto& list = app.homeCards[app.homeTab];
+  if (list.empty()) {
+    if (app.homeLoading[app.homeTab]) {
+      c.textCenter("正在加载…", W / 2, HOME_TOP + 120, theme::TEXT_DIM, 24);
+    } else if (app.homeError[app.homeTab]) {
+      c.textCenter("加载失败", W / 2, HOME_TOP + 96, theme::TEXT, 26);
+      c.paragraph(app.homeErr[app.homeTab], CONTENT_X + 120, HOME_TOP + 140, CONTENT_W - 240, 28,
+                  theme::TEXT_FAINT, 19, 2);
+      c.textCenter("按 A 重试", W / 2, HOME_TOP + 220, theme::ACCENT, 21);
+    }
+    return;
+  }
+  SDL_Texture* strip = homeCardsTexture(app);
+  int stripW = CONTENT_W + 12;
+  int stripH = 0;
+  if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
   if (strip) {
     int viewH = BOTTOM - HOME_TOP;
     int srcY = std::clamp(app.gridScroll, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
-      SDL_Rect src{0, srcY, sw, h};
-      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, sw, h};
+      SDL_Rect src{0, srcY, stripW, h};
+      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, stripW, h};
       SDL_RenderCopy(c.renderer(), strip, &src, &dst);
     }
   }
@@ -1025,7 +1059,7 @@ std::vector<SDL_Rect> hotChipRects(App& app) {
   return out;
 }
 
-void drawSearch(App& app) {
+void drawSearchChrome(App& app) {
   Canvas& c = app.canvas;
   SDL_Rect box{CONTENT_X, PANEL + APPBAR_H + 18, CONTENT_W, 62};
   c.roundRect(box, 31, theme::SURFACE2);
@@ -1036,7 +1070,78 @@ void drawSearch(App& app) {
                  app.query.empty() ? theme::TEXT_FAINT : theme::TEXT, 22);
   c.textRight("Y", box.x + box.w - 24, box.y + 19, theme::TEXT_FAINT, 18);
   if (app.zone == Zone::SearchBox) focusRing(c, box, 31);
+  if (!app.searchDone) return;
 
+  static const char* tabs[] = {"视频", "UP主", "番剧影视", "直播"};
+  const int ty = PANEL + APPBAR_H + 92;
+  const int tw = (CONTENT_W - 12) / 4;
+  for (int i = 0; i < 4; ++i) {
+    SDL_Rect r{CONTENT_X + i * (tw + 4), ty, tw, 38};
+    bool on = app.searchTab == i;
+    c.roundRect(r, 12, on ? theme::SURFACE3 : theme::SURFACE);
+    if (on) c.roundRectOutline(r, 12, 1, theme::ACCENT);
+    c.textCenter(tabs[i], r.x + r.w / 2, r.y + 9, on ? theme::ACCENT : theme::TEXT_DIM, 18);
+  }
+  const auto& list = searchCardsRef(app);
+  c.text("搜索结果 · " + std::to_string(list.size()), CONTENT_X, ty + 50,
+         theme::TEXT_DIM, 18);
+}
+
+static SDL_Texture* searchCardsTexture(App& app) {
+  Canvas& c = app.canvas;
+  const auto& list = searchCardsRef(app);
+  if (list.empty()) {
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
+  }
+  static SDL_Texture* strip = nullptr;
+  static int stripW = 0, stripH = 0;
+  static std::string stripKey;
+  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  int contentH = rows * (CARD_H + GAP_Y) + 12;
+  int sw = CONTENT_W + 12;
+  std::string key = "search|" + std::to_string(app.searchTab) + "|" +
+                    std::to_string(app.searchResultFocus) + "|" +
+                    std::to_string(static_cast<int>(app.zone));
+  for (const auto& card : list) {
+    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
+           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
+           "|" + card.face + "|" + card.desc;
+    if (!card.cover.empty() &&
+        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
+  }
+  if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
+    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
+    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
+    if (strip) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), strip);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        int row = i / COLS, col = i % COLS;
+        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * (CARD_H + GAP_Y),
+                 app.zone == Zone::SearchResults && app.searchResultFocus == i);
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
+      stripW = sw;
+      stripH = contentH;
+      stripKey = key;
+    }
+  }
+  return strip;
+}
+
+void drawSearch(App& app) {
+  Canvas& c = app.canvas;
+  drawSearchChrome(app);
   if (!app.searchDone) {
     int y = PANEL + APPBAR_H + 96;
     c.text("热门搜索", CONTENT_X, y, theme::TEXT_DIM, 19);
@@ -1059,24 +1164,11 @@ void drawSearch(App& app) {
     return;
   }
 
-  static const char* tabs[] = {"视频", "UP主", "番剧影视", "直播"};
-  const int ty = PANEL + APPBAR_H + 92;
-  const int tw = (CONTENT_W - 12) / 4;
-  for (int i = 0; i < 4; ++i) {
-    SDL_Rect r{CONTENT_X + i * (tw + 4), ty, tw, 38};
-    bool on = app.searchTab == i;
-    c.roundRect(r, 12, on ? theme::SURFACE3 : theme::SURFACE);
-    if (on) c.roundRectOutline(r, 12, 1, theme::ACCENT);
-    c.textCenter(tabs[i], r.x + r.w / 2, r.y + 9, on ? theme::ACCENT : theme::TEXT_DIM, 18);
-  }
-
   const auto& list = searchCardsRef(app);
   const bool loading = searchActiveLoading(app);
   const bool error = searchActiveError(app);
   const std::string err = app.searchTab == 0 ? app.searchErr : app.searchOtherErr[app.searchTab - 1];
-  const int afterTabs = ty + 50;
-  c.text("搜索结果 · " + std::to_string(list.size()), CONTENT_X, afterTabs,
-         theme::TEXT_DIM, 18);
+  const int afterTabs = PANEL + APPBAR_H + 92 + 50;
   if (loading && list.empty()) {
     c.textCenter("正在搜索…", W / 2, afterTabs + 120, theme::TEXT_DIM, 24);
     return;
@@ -1089,13 +1181,20 @@ void drawSearch(App& app) {
     return;
   }
   int gridTop = afterTabs + 36;
+  SDL_Texture* strip = searchCardsTexture(app);
+  int stripW = CONTENT_W + 12;
+  int stripH = 0;
+  if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, gridTop - 6, W - RAIL_W, BOTTOM - gridTop + 6});
-  for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-    int row = i / COLS, col = i % COLS;
-    int x = CONTENT_X + col * (CARD_W + GAP_X);
-    int yy = gridTop - app.searchResultScroll + row * (CARD_H + GAP_Y);
-    if (yy + CARD_H < gridTop || yy > BOTTOM) continue;
-    drawCard(app, list[i], x, yy, app.zone == Zone::SearchResults && app.searchResultFocus == i);
+  if (strip) {
+    int viewH = BOTTOM - gridTop;
+    int srcY = std::clamp(app.searchResultScroll, 0, std::max(0, stripH - 1));
+    int h = std::min(viewH, stripH - srcY);
+    if (h > 0) {
+      SDL_Rect src{0, srcY, stripW, h};
+      SDL_Rect dst{CONTENT_X - 6, gridTop - 6, stripW, h};
+      SDL_RenderCopy(c.renderer(), strip, &src, &dst);
+    }
   }
   c.clearClip();
   if (list.empty() && !loading) {
@@ -1105,16 +1204,75 @@ void drawSearch(App& app) {
 }
 
 // ---------------------------------------------------------------- 历史 / 收藏
+static SDL_Texture* feedCardsTexture(App& app, const std::vector<Card>& list, int focus,
+                                    const char* tag) {
+  Canvas& c = app.canvas;
+  if (list.empty()) {
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
+  }
+  static SDL_Texture* strip = nullptr;
+  static int stripW = 0, stripH = 0;
+  static std::string stripKey;
+  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  int contentH = rows * (CARD_H + GAP_Y) + 12;
+  int sw = CONTENT_W + 12;
+  std::string key = std::string(tag) + "|" + std::to_string(focus) + "|" +
+                    std::to_string(static_cast<int>(app.zone));
+  for (const auto& card : list) {
+    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
+           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
+           "|" + card.face + "|" + card.desc;
+    if (!card.cover.empty() &&
+        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
+  }
+  if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
+    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
+    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
+    if (strip) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), strip);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        int row = i / COLS, col = i % COLS;
+        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * (CARD_H + GAP_Y),
+                 app.zone == Zone::Grid && focus == i);
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
+      stripW = sw;
+      stripH = contentH;
+      stripKey = key;
+    }
+  }
+  return strip;
+}
+
 void drawFeedPage(App& app, const std::vector<Card>& list, int focus, int scroll,
                   const std::string& emptyMsg) {
   Canvas& c = app.canvas;
+  const char* tag = app.page == Page::History ? "history" : "favorites";
+  SDL_Texture* strip = feedCardsTexture(app, list, focus, tag);
+  int stripW = CONTENT_W + 12;
+  int stripH = 0;
+  if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
-  for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-    int row = i / COLS, col = i % COLS;
-    int x = CONTENT_X + col * (CARD_W + GAP_X);
-    int y = HOME_TOP - scroll + row * (CARD_H + GAP_Y);
-    if (y + CARD_H < HOME_TOP || y > BOTTOM) continue;
-    drawCard(app, list[i], x, y, app.zone == Zone::Grid && focus == i);
+  if (strip) {
+    int viewH = BOTTOM - HOME_TOP;
+    int srcY = std::clamp(scroll, 0, std::max(0, stripH - 1));
+    int h = std::min(viewH, stripH - srcY);
+    if (h > 0) {
+      SDL_Rect src{0, srcY, stripW, h};
+      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, stripW, h};
+      SDL_RenderCopy(c.renderer(), strip, &src, &dst);
+    }
   }
   bool more = app.page == Page::History ? app.historyLoadingMore : app.favLoadingMore;
   if (more) {
@@ -2524,7 +2682,7 @@ void drawDynamicPage(App& app) {
       if (ry + h < rv.y) { ry += h; continue; }
       if (ry > rv.y + rv.h) break;
       bool sel = i == app.dynCommentCursor;
-      SDL_Rect row{rightX + 8, ry - 4, rightW - 16, h - 4};
+      SDL_Rect row{rightX + 8, ry - 4, rightW - 16, h};
       if (sel) {
         c.roundRect(row, 12, theme::SURFACE2);
         c.roundRectOutline(row, 12, 1, theme::withAlpha(theme::ACCENT, 150));
@@ -2548,7 +2706,7 @@ void drawDynamicPage(App& app) {
         c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
       }
       if (!cm.time.empty())
-        c.textRight(cm.time, rightX + rightW - 18, ry + 4, theme::TEXT_FAINT, 14);
+        c.textRight(cm.time, rightX + rightW - 28, ry + 4, theme::TEXT_FAINT, 14);
       drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
       std::string foot = "赞 " + fmtCount(cm.like);
       if (cm.replies > 0) {
@@ -2635,7 +2793,7 @@ void drawDynamicPage(App& app) {
   }
 }
 
-void drawPlayer(App& app) {
+void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) {
   Canvas& c = app.canvas;
   c.rect(SDL_Rect{0, PANEL, W, PANEL}, theme::BG);
 
@@ -2643,23 +2801,26 @@ void drawPlayer(App& app) {
   drawChevron(c, 38, PANEL + 30, 22, theme::TEXT_DIM, true);
   c.paragraph(app.cur.title, 64, PANEL + 22, 392, 40, theme::TEXT, 30, 2);
   c.textEllipsis(app.cur.up + "  ·  " + app.cur.meta, 66, PANEL + 100, 390, theme::TEXT_FAINT, 18);
-  if (app.vid.active() && app.showStats) {
-    char sbuf[160];
-    snprintf(sbuf, sizeof(sbuf), "FPS %.0f · CACHE %.1fM/s (%.0fs) · BIT %.1fM · DROP %lld",
-             app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
-             app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur, sourceBitrate(app) / 1000000.0, app.vid.drops);
-    c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
-  }
+  if (!skipProgress) {
+    if (app.vid.active() && app.showStats) {
+      char sbuf[160];
+      snprintf(sbuf, sizeof(sbuf), "FPS %.0f · CACHE %.1fM/s (%.0fs) · BIT %.1fM · DROP %lld",
+               app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
+               app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur,
+               sourceBitrate(app) / 1000000.0, app.vid.drops);
+      c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
+    }
 
-  // 进度
-  int bx = 24, by = PANEL + 152, bw = 432;
-  c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
-  double ratio = app.dur > 0 ? app.pos / app.dur : 0;
-  ratio = std::max(0.0, std::min(1.0, ratio));
-  if (ratio > 0) c.roundRect(SDL_Rect{bx, by, static_cast<int>(bw * ratio), 8}, 4, theme::ACCENT);
-  c.circle(bx + static_cast<int>(bw * ratio), by + 4, 8, WHITE);
-  c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
-  c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
+    // 进度
+    int bx = 24, by = PANEL + 152, bw = 432;
+    c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
+    double ratio = app.dur > 0 ? app.pos / app.dur : 0;
+    ratio = std::max(0.0, std::min(1.0, ratio));
+    if (ratio > 0) c.roundRect(SDL_Rect{bx, by, static_cast<int>(bw * ratio), 8}, 4, theme::ACCENT);
+    c.circle(bx + static_cast<int>(bw * ratio), by + 4, 8, WHITE);
+    c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
+    c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
+  }
 
   // 传输键
   int cy = PANEL + 236;
@@ -2791,6 +2952,7 @@ void drawPlayer(App& app) {
   } else {
     c.setClip(view);
     if (app.rightTab == RT_COMMENTS) {
+    if (!skipComments) {
       int ry = view.y + 8 - app.bodyScroll;
       int textW = panel.w - 94;
       if (app.detail.loading || app.tabCommentsLoading) {
@@ -2808,7 +2970,7 @@ void drawPlayer(App& app) {
           if (ry + h < view.y) { ry += h; continue; }
           if (ry > view.y + view.h) break;
           bool sel = i == app.commentCursor;
-          SDL_Rect row{view.x + 2, ry - 4, view.w - 4, h - 4};
+          SDL_Rect row{view.x + 2, ry - 4, view.w - 4, h};
           if (sel) {
             c.roundRect(row, 12, theme::SURFACE2);
             c.roundRectOutline(row, 12, 2, theme::ACCENT);
@@ -2833,7 +2995,7 @@ void drawPlayer(App& app) {
             c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
           }
           if (!cm.time.empty())
-            c.textRight(cm.time, panel.x + panel.w - 18, ry + 4, theme::TEXT_FAINT, 14);
+            c.textRight(cm.time, panel.x + panel.w - 30, ry + 4, theme::TEXT_FAINT, 14);
           drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
           std::string foot = "赞 " + fmtCount(cm.like);
           if (cm.replies > 0) {
@@ -2880,7 +3042,8 @@ void drawPlayer(App& app) {
           ry += h;
         }
       }
-    } else if (app.rightTab == RT_RELATED) {
+      }
+  } else if (app.rightTab == RT_RELATED) {
       const auto& rec = app.detail.related;
       if (app.detail.loading || app.tabRelatedLoading) {
         c.text("正在加载推荐…", panel.x + 16, view.y + 8, theme::TEXT_FAINT, 18);
@@ -2890,11 +3053,7 @@ void drawPlayer(App& app) {
       for (int i = 0; i < static_cast<int>(rec.size()); ++i) {
         int iy = view.y + 6 + i * 82 - app.rightScroll;
         if (iy + 82 < view.y || iy > view.y + view.h) continue;
-        SDL_Rect rowRect{panel.x + 10, iy - 4, panel.w - 20, 78};
-        if (i == app.rightCursor) {
-          c.roundRect(rowRect, 12, theme::SURFACE2);
-          c.roundRectOutline(rowRect, 12, 1, theme::withAlpha(theme::ACCENT, 120));
-        }
+        // Recommendations are touch-scroll/tap only; no keyboard cursor highlight.
         SDL_Rect cov{panel.x + 16, iy, 116, 66};
         drawCardCover(app, cov, rec[i], false);
         c.paragraph(rec[i].title, panel.x + 144, iy + 2, panel.w - 164, 24, theme::TEXT, 17, 2);
@@ -2910,9 +3069,11 @@ void drawPlayer(App& app) {
         if (iy + 62 < view.y || iy > view.y + view.h) continue;
         bool on = i == app.detail.pageIndex;
         bool sel = i == app.rightCursor;
-        SDL_Rect r{panel.x + 12, iy, panel.w - 24, 54};
+        // Keep the outline inside the right-panel clip: the comment row uses
+        // view.w - 4, which is panel.w - 36 here.
+        SDL_Rect r{panel.x + 18, iy, panel.w - 36, 54};
         if (on || sel) c.roundRect(r, 12, theme::SURFACE2);
-        if (sel) c.roundRectOutline(r, 12, 1, theme::withAlpha(theme::ACCENT, 150));
+        if (sel) c.roundRectOutline(r, 12, 2, theme::ACCENT);
         c.text("P" + std::to_string(i + 1), panel.x + 28, iy + 14,
                on ? theme::ACCENT : theme::TEXT_DIM, 19);
         c.textEllipsis(app.detail.parts[i].title, panel.x + 72, iy + 15, panel.w - 150,
@@ -2941,13 +3102,213 @@ void drawPlayer(App& app) {
   }
 
   const char* selHint = app.rightTab == RT_ABOUT ? "操作/关注"
-                        : (app.rightTab == RT_COMMENTS ? "展开评论"
-                        : (app.rightTab == RT_PARTS ? "切分P" : "播放视频"));
-  drawModeBar(app,
-              {{"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
-               {"L1/R1", "右栏"}, {"SELECT", selHint},
-               {"L2/R2", "楼中楼翻页"}},
-              "", 4);
+                        : (app.rightTab == RT_COMMENTS ? "展开评论" : "播放视频");
+  std::vector<std::pair<std::string, std::string>> hints = {
+      {"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
+      {"L1/R1", "右栏"}};
+  // Parts are selected directly by tapping a row; do not advertise a SELECT action there.
+  // Parts and recommendations are touch-selected only; no SELECT action.
+  if (app.rightTab != RT_PARTS && app.rightTab != RT_RELATED)
+    hints.push_back({"SELECT", selHint});
+  if (app.rightTab == RT_COMMENTS) hints.push_back({"L2/R2", "楼中楼翻页"});
+  drawModeBar(app, hints, "", 4);
+}
+
+static SDL_Texture* playerCommentLayerTexture(App& app) {
+  Canvas& c = app.canvas;
+  const auto& comments = app.detail.comments;
+  if (comments.empty()) {
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
+  }
+  const int panelX = 476, panelW = 528;
+  const int textW = panelW - 94;
+  int totalH = 8;
+  std::string key = std::to_string((int)app.zone) + "|" + std::to_string(app.commentCursor);
+  for (int i = 0; i < (int)comments.size(); ++i) {
+    const Comment& cm = comments[i];
+    int h = commentHeight(c, cm, textW, cm.expanded);
+    totalH += h;
+    key += "|" + cm.user + "|" + cm.text + "|" + std::to_string(cm.like) +
+           "|" + std::to_string(cm.expanded) + "|" + std::to_string(cm.subPage);
+    for (const auto& sub : cm.children) key += "|" + sub.user + "|" + sub.text;
+    if (totalH > 4096) break;
+  }
+  totalH = std::min(totalH, 4096);
+  static SDL_Texture* tex = nullptr;
+  static int texH = 0;
+  static std::string texKey;
+  if (!tex || key != texKey || totalH != texH) {
+    if (tex) { SDL_DestroyTexture(tex); tex = nullptr; }
+    tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                            SDL_TEXTUREACCESS_TARGET, 1024, totalH);
+    if (tex) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), tex);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), 0, 0, 0, 0);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      int ry = 8;
+      for (int i = 0; i < (int)comments.size(); ++i) {
+        const Comment& cm = comments[i];
+        int lines = commentLines(c, cm.text, textW, &cm.emotes);
+        int h = commentHeight(c, cm, textW, cm.expanded);
+        if (ry + h > totalH) break;
+        bool sel = i == app.commentCursor;
+        SDL_Rect row{panelX + 18, ry - 4, panelW - 36, h};
+        if (sel) {
+          c.roundRect(row, 12, theme::SURFACE2);
+          c.roundRectOutline(row, 12, 2, theme::ACCENT);
+        }
+        SDL_Rect av{panelX + 26, ry + 10, 40, 40};
+        if (SDL_Texture* face = commentAvatar(app, cm.avatar, 40)) {
+          c.drawImageCover(face, av);
+        } else {
+          c.circle(av.x + 20, av.y + 20, 20, hsv(i * 67 + 20, 0.4f, 0.5f));
+          c.textCenter(cm.user.empty() ? "?" : std::string(1, cm.user[0]), av.x + 20,
+                       av.y + 10, theme::TEXT, 17);
+        }
+        int nx = panelX + 78;
+        c.text(cm.user, nx, ry + 4, theme::TEXT_DIM, 16);
+        if (cm.level > 0) {
+          int nw = c.measure(cm.user, 16);
+          std::string lv = "Lv" + std::to_string(cm.level);
+          int lw = c.measure(lv, 11) + 10;
+          SDL_Rect lb{nx + nw + 8, ry + 4, lw, 18};
+          c.roundRect(lb, 5, theme::withAlpha(theme::ACCENT, 55));
+          c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
+        }
+        if (!cm.time.empty())
+          c.textRight(cm.time, panelX + panelW - 30, ry + 4, theme::TEXT_FAINT, 14);
+        drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
+        std::string foot = "赞 " + fmtCount(cm.like);
+        if (cm.replies > 0) {
+          foot += "   ·   回复 " + fmtCount(cm.replies);
+          foot += cm.expanded ? "   收起 ‹" : "   展开 ›";
+        }
+        c.text(foot, nx, ry + 32 + lines * 26 + 4, theme::TEXT_FAINT, 15);
+        if (cm.expanded) {
+          int cy = ry + 32 + lines * 26 + 30;
+          if (cm.children.empty() && cm.subLoading)
+            c.text("正在加载回复…", nx + 10, cy, theme::TEXT_FAINT, 15);
+          int pageStart = cm.subPage * kSubPageSize;
+          int pageEnd = std::min((int)cm.children.size(), pageStart + kSubPageSize);
+          for (int si = pageStart; si < pageEnd; ++si) {
+            const Comment& sub = cm.children[si];
+            int sl = commentLines(c, sub.text, textW - 42, &sub.emotes);
+            if (SDL_Texture* sf = commentAvatar(app, sub.avatar, 24))
+              c.drawImageCover(sf, SDL_Rect{nx + 6, cy + 2, 24, 24});
+            else
+              c.circle(nx + 18, cy + 14, 12, hsv(i * 31 + 90, 0.35f, 0.45f));
+            c.text(sub.user, nx + 38, cy - 2, theme::TEXT_DIM, 14);
+            if (sub.level > 0) {
+              int sw = c.measure(sub.user, 14);
+              c.text("Lv" + std::to_string(sub.level), nx + 44 + sw, cy - 1, theme::ACCENT, 11);
+            }
+            drawRichText(app, sub.text, sub.emotes, nx + 38, cy + 18, textW - 42, 22, 15,
+                         theme::TEXT, 1000);
+            c.text("赞 " + fmtCount(sub.like), nx + 38, cy + 18 + sl * 22 - 4,
+                   theme::TEXT_FAINT, 12);
+            cy += 12 + sl * 22 + 38;
+          }
+        }
+        ry += h;
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, tex, 1024, totalH, app.glesCardsLayer);
+      texH = totalH;
+      texKey = key;
+    }
+  }
+  return tex;
+}
+
+static SDL_Texture* playerProgressLayerTexture(App& app) {
+  Canvas& c = app.canvas;
+  static SDL_Texture* tex = nullptr;
+  static std::string key;
+  char kb[192];
+  std::snprintf(kb, sizeof kb, "%d|%d|%d|%d|%d|%d|%lld", (int)app.pos, (int)app.dur,
+                app.vid.active() ? 1 : 0, app.showStats ? 1 : 0, (int)app.vid.fps,
+                (int)app.vid.cacheSpeed, (long long)app.vid.drops);
+  std::string nk = kb;
+  if (!tex || nk != key) {
+    if (!tex) tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_TARGET, 1024, 768);
+    if (tex) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), tex);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), 0, 0, 0, 0);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      if (app.vid.active() && app.showStats) {
+        char sbuf[160];
+        snprintf(sbuf, sizeof(sbuf), "FPS %.0f · CACHE %.1fM/s (%.0fs) · BIT %.1fM · DROP %lld",
+                 app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
+                 app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur,
+                 sourceBitrate(app) / 1000000.0, app.vid.drops);
+        c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
+      }
+      int bx = 24, by = PANEL + 152, bw = 432;
+      c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
+      double ratio = app.dur > 0 ? app.pos / app.dur : 0;
+      ratio = std::max(0.0, std::min(1.0, ratio));
+      if (ratio > 0) c.roundRect(SDL_Rect{bx, by, (int)(bw * ratio), 8}, 4, theme::ACCENT);
+      c.circle(bx + (int)(bw * ratio), by + 4, 8, WHITE);
+      c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
+      c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, tex, 1024, 768, app.glesOverlayLayer);
+      key = nk;
+    }
+  }
+  return tex;
+}
+
+static SDL_Texture* toastLayerTexture(App& app, bool loading) {
+  Canvas& c = app.canvas;
+  static SDL_Texture* tex = nullptr;
+  static std::string key;
+  std::string nk = (app.toastOn() ? app.toast : "") + "|" + (loading ? "1" : "0");
+  if (!tex) tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                                    SDL_TEXTUREACCESS_TARGET, 1024, 768);
+  if (!tex) return nullptr;
+  if (nk != key) {
+    SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+    SDL_RenderSetClipRect(c.renderer(), nullptr);
+    SDL_SetRenderTarget(c.renderer(), tex);
+    SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(c.renderer(), 0, 0, 0, 0);
+    SDL_RenderClear(c.renderer());
+    SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+    if (app.toastOn()) {
+      int tw = c.measure(app.toast, 20) + 44;
+      int x = (W - tw) / 2;
+      int y = MODE_Y - 66;
+      c.roundRect(SDL_Rect{x, y, tw, 46}, 23, theme::SURFACE3);
+      c.roundRectOutline(SDL_Rect{x, y, tw, 46}, 23, 1, theme::LINE);
+      c.textCenter(app.toast, W / 2, y + 10, theme::TEXT, 20);
+    }
+    if (loading) {
+      SDL_Rect pill{W / 2 - 70, BOTTOM - 46, 140, 34};
+      c.roundRect(pill, 17, theme::withAlpha(theme::BG, 220));
+      c.textCenter("加载更多…", W / 2, pill.y + 8, theme::TEXT_DIM, 17);
+    }
+    SDL_SetRenderTarget(c.renderer(), prev);
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+      readTextureLayer(c, tex, 1024, 768, app.glesOverlayLayer);
+    key = nk;
+  }
+  return tex;
 }
 
 // ---------------------------------------------------------------- 浮层
@@ -3636,15 +3997,6 @@ bool handlePlayer(App& app, InputState& in) {
       toggleCommentReplies(app, app.commentCursor);
       return true;
     }
-    if (app.rightTab == RT_RELATED && app.rightCursor < static_cast<int>(app.detail.related.size())) {
-      Card c = app.detail.related[app.rightCursor];
-      openPlayer(app, c);
-      return true;
-    }
-    if (app.rightTab == RT_PARTS && app.rightCursor < static_cast<int>(app.detail.parts.size())) {
-      switchPart(app, app.rightCursor);
-      return true;
-    }
   }
 
   const int qualOrder[] = {5, 4, 0, 1, 2, 3};
@@ -3997,6 +4349,11 @@ bool handleBrowse(App& app, InputState& in) {
     return true;
   }
   if (tap(in, Btn::B)) {
+    // Settings is a full page, not a sub-focus of Home: B leaves it directly.
+    if (app.page == Page::Settings) {
+      go(app, Page::Home);
+      return true;
+    }
     if (app.zone != Zone::Rail) {
       app.zone = Zone::Rail;
       app.dirty = true;
@@ -4360,6 +4717,202 @@ bool touchOpenAt(App& app, const TouchList& list, int sx, int sy, int startScrol
   return true;
 }
 
+int dynFeedMaxScroll(App& app) {
+  int top = PANEL + APPBAR_H + 18;
+  int h = 10;
+  for (const auto& d : app.dyns) h += dynCardHeight(app, d) + 10;
+  return std::max(0, h - (BOTTOM - top - 10));
+}
+
+int dynCommentMaxScroll(App& app) {
+  int h = 8;
+  int textW = dynCommentTextW();
+  for (const auto& cm : app.dynComments)
+    h += commentHeight(app.canvas, cm, textW, cm.expanded);
+  return std::max(0, h - dynCommentViewH());
+}
+
+bool handleDynamicTouch(App& app, InputState& in) {
+  int x = in.touchX, y = in.touchY;
+  if (app.dynShowImage) {
+    app.dynShowImage = false;
+    app.dirty = true;
+    return true;
+  }
+  const int top = PANEL + APPBAR_H + 18;
+  const int leftX = CONTENT_X, leftW = 430;
+  const int rightX = leftX + leftW + 14;
+  const int rightW = W - rightX - 16;
+  const int cTop = top + 52;
+  const int cBottom = BOTTOM - 8;
+  if (app.touchDragActive && (app.touchListKind == 5 || app.touchListKind == 6)) {
+    int* scroll = app.touchListKind == 5 ? &app.dynScroll : &app.dynCommentScroll;
+    int maxScroll = app.touchListKind == 5 ? dynFeedMaxScroll(app) : dynCommentMaxScroll(app);
+    if (in.touchReleased) {
+      int dy = y - app.touchDragStartY;
+      bool moved = app.touchDragMoved || std::abs(dy) > 6;
+      app.touchDragActive = false;
+      app.touchDragMoved = false;
+      if (moved) {
+        *scroll = clampInt(app.touchDragStartScroll - static_cast<int>(std::lround(dy * 1.35)),
+                           0, maxScroll);
+        double dt = std::max(0.016, app.now - app.touchDragLastAt);
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+        app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
+      } else if (app.touchListKind == 5) {
+        int yy = top + 10 - app.dynScroll;
+        for (int i = 0; i < (int)app.dyns.size(); ++i) {
+          int h = dynCardHeight(app, app.dyns[i]);
+          if (y >= yy && y <= yy + h) {
+            selectDynamic(app, i, false);
+            ensureDynVisible(app);
+            break;
+          }
+          yy += h + 10;
+        }
+      } else {
+        int textW = dynCommentTextW();
+        int yy = 8 - app.dynCommentScroll;
+        for (int i = 0; i < (int)app.dynComments.size(); ++i) {
+          int h = commentHeight(app.canvas, app.dynComments[i], textW,
+                                app.dynComments[i].expanded);
+          if (y >= top + 52 + yy && y <= top + 52 + yy + h) {
+            app.dynCommentCursor = i;
+            if (app.dynComments[i].replies > 0) toggleDynCommentReplies(app, i);
+            break;
+          }
+          yy += h;
+        }
+      }
+      app.dirty = true;
+      return true;
+    }
+    if (in.touchDown) {
+      int dy = y - app.touchDragStartY;
+      double dt = app.now - app.touchDragLastAt;
+      if (dt > 0.001) {
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+      }
+      app.touchDragLastY = y;
+      app.touchDragLastAt = app.now;
+      if (std::abs(dy) > 6) app.touchDragMoved = true;
+      if (app.touchDragMoved) {
+        *scroll = clampInt(app.touchDragStartScroll - static_cast<int>(std::lround(dy * 1.35)),
+                           0, maxScroll);
+        app.dirty = true;
+      }
+      return true;
+    }
+    return true;
+  }
+  if (!in.touchPressed && !in.touchDown) return false;
+  int kind = 0;
+  int* scroll = nullptr;
+  if (x >= leftX && x <= leftX + leftW && y >= top && y <= cBottom) {
+    kind = 5;
+    scroll = &app.dynScroll;
+  } else if (x >= rightX && x <= rightX + rightW && y >= cTop && y <= cBottom) {
+    kind = 6;
+    scroll = &app.dynCommentScroll;
+  }
+  if (!kind) return false;
+  int sx = in.touchStartValid ? in.touchStartX : x;
+  int sy = in.touchStartValid ? in.touchStartY : y;
+  app.touchDragActive = true;
+  app.touchDragMoved = false;
+  app.touchDragStartX = sx;
+  app.touchDragStartY = sy;
+  app.touchDragStartScroll = *scroll;
+  app.touchDragLastY = sy;
+  app.touchDragLastAt = app.now;
+  app.touchScrollVel = 0;
+  app.touchScrollFling = false;
+  app.touchListKind = kind;
+  return true;
+}
+
+int playerRightMaxScroll(App& app) {
+  int n = app.rightTab == RT_PARTS ? (int)app.detail.parts.size()
+                                   : (int)app.detail.related.size();
+  int itemH = app.rightTab == RT_PARTS ? 62 : 82;
+  return std::max(0, n * itemH - 602);
+}
+
+bool handlePlayerRightTouch(App& app, InputState& in) {
+  if (app.page != Page::Player ||
+      (app.rightTab != RT_PARTS && app.rightTab != RT_RELATED)) return false;
+  int x = in.touchX, y = in.touchY;
+  const int panelX = 476, panelY = PANEL + 24, panelW = 528;
+  const int viewY = panelY + 66, viewH = 602;
+  if (app.touchDragActive && (app.touchListKind == 7 || app.touchListKind == 8)) {
+    int maxScroll = playerRightMaxScroll(app);
+    if (in.touchReleased) {
+      int dy = y - app.touchDragStartY;
+      bool moved = app.touchDragMoved || std::abs(dy) > 6;
+      app.touchDragActive = false;
+      app.touchDragMoved = false;
+      if (moved) {
+        app.rightScroll = clampInt(app.touchDragStartScroll - (int)std::lround(dy * 1.35),
+                                   0, maxScroll);
+        double dt = std::max(0.016, app.now - app.touchDragLastAt);
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+        app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
+      } else {
+        if (app.rightTab == RT_PARTS) {
+          int idx = (y - viewY - 6 + app.rightScroll) / 62;
+          if (idx >= 0 && idx < (int)app.detail.parts.size()) {
+            app.rightCursor = idx;
+            switchPart(app, idx);
+          }
+        } else {
+          int idx = (y - viewY - 6 + app.rightScroll) / 82;
+          if (idx >= 0 && idx < (int)app.detail.related.size()) {
+            app.rightCursor = idx;
+            openPlayer(app, app.detail.related[idx]);
+          }
+        }
+      }
+      app.dirty = true;
+      return true;
+    }
+    if (in.touchDown) {
+      int dy = y - app.touchDragStartY;
+      double dt = app.now - app.touchDragLastAt;
+      if (dt > 0.001) {
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+      }
+      app.touchDragLastY = y;
+      app.touchDragLastAt = app.now;
+      if (std::abs(dy) > 6) app.touchDragMoved = true;
+      if (app.touchDragMoved) {
+        app.rightScroll = clampInt(app.touchDragStartScroll - (int)std::lround(dy * 1.35),
+                                   0, maxScroll);
+        app.dirty = true;
+      }
+      return true;
+    }
+    return true;
+  }
+  if (!in.touchPressed && !in.touchDown) return false;
+  if (x < panelX || x > panelX + panelW || y < viewY || y > viewY + viewH) return false;
+  // Tapping the tab strip is handled by the normal player touch path.
+  app.touchDragActive = true;
+  app.touchDragMoved = false;
+  app.touchDragStartX = in.touchStartValid ? in.touchStartX : x;
+  app.touchDragStartY = in.touchStartValid ? in.touchStartY : y;
+  app.touchDragStartScroll = app.rightScroll;
+  app.touchDragLastY = app.touchDragStartY;
+  app.touchDragLastAt = app.now;
+  app.touchScrollVel = 0;
+  app.touchScrollFling = false;
+  app.touchListKind = app.rightTab == RT_PARTS ? 7 : 8;
+  return true;
+}
+
 bool handleTouch(App& app, InputState& in) {
   int x = in.touchX, y = in.touchY;
   if (app.showAbout) {
@@ -4408,6 +4961,10 @@ bool handleTouch(App& app, InputState& in) {
     app.dirty = true;
     return true;
   }
+  // Dynamic feed/comments own their touch state; dispatch before the fixed
+  // grid TouchList so a drag started here is not cleared as "invalid grid".
+  if (app.page == Page::Dynamic && handleDynamicTouch(app, in)) return true;
+  if (app.page == Page::Player && handlePlayerRightTouch(app, in)) return true;
   // Video grids: finger drag scrolls; a short tap without movement opens the
   // card under the finger. Shared by home, search results, history, favorites.
   if (app.touchDragActive) {
@@ -4789,6 +5346,9 @@ bool handleTouch(App& app, InputState& in) {
     return false;
   }
 
+  if (app.page == Page::Dynamic) {
+    return handleDynamicTouch(app, in);
+  }
   if (app.page == Page::Dynamic) {
     if (app.dynShowImage) {
       app.dynShowImage = false;
@@ -5885,6 +6445,12 @@ void go(App& app, Page p) {
   }
   fq::logInfo("go page=%d (from %d)", static_cast<int>(p), static_cast<int>(app.page));
   app.page = p;
+  // Page changes invalidate every GPU layer; otherwise a full-page layer from
+  // Settings can keep covering the next page (and vice versa).
+  app.glesTopLayer = GlesLayer{};
+  app.glesChromeLayer = GlesLayer{};
+  app.glesCardsLayer = GlesLayer{};
+  app.glesOverlayLayer = GlesLayer{};
   if (p == Page::Dynamic) loadDynamics(app, false);
   if (p == Page::Home) app.rail = 0;
   else if (p == Page::Dynamic) app.rail = 1;
@@ -6233,8 +6799,53 @@ long readMemAvailableMB() {
 
 void tick(App& app, double dt) {
   if (app.page == Page::Live) tickLive(app);
-  // Video-grid swipe inertia: keep scrolling after release, then decay.
-  if (app.touchScrollFling && !app.touchDragActive) {
+  if (getenv("BILIRGDS_GLES_DEMO_SCROLL") && app.page == Page::Home &&
+      app.glesCardsLayer.valid()) {
+    int maxScroll = std::max(0, app.glesCardsLayer.h - (BOTTOM - HOME_TOP));
+    app.gridScroll = maxScroll > 0 ? (app.gridScroll + 12) % (maxScroll + 1) : 0;
+    app.dirty = true;
+  }
+  if (getenv("BILIRGDS_GLES_DEMO_TOAST") && app.page == Page::Home) {
+    static double nextToast = 0;
+    if (app.now >= nextToast) {
+      app.notify("GPU 合成提示测试", 1.2);
+      nextToast = app.now + 2.0;
+    }
+  }
+  if (getenv("BILIRGDS_GLES_DEMO_COMMENT") && app.page == Page::Player &&
+      app.rightTab == RT_COMMENTS && app.glesCardsLayer.valid()) {
+    int viewH = 684 - 82 - 52;
+    int maxScroll = std::max(0, app.glesCardsLayer.h - viewH);
+    app.bodyScroll = maxScroll > 0 ? (app.bodyScroll + 8) % (maxScroll + 1) : 0;
+    app.dirty = true;
+  }
+  // Player right-list inertia (parts/related).
+  if (app.touchScrollFling && !app.touchDragActive && app.page == Page::Player &&
+      (app.touchListKind == 7 || app.touchListKind == 8)) {
+    int maxScroll = playerRightMaxScroll(app);
+    int before = app.rightScroll;
+    app.rightScroll = clampInt(app.rightScroll + (int)std::lround(app.touchScrollVel * dt),
+                               0, maxScroll);
+    app.touchScrollVel *= std::exp(-5.0 * dt);
+    if (app.rightScroll != before) app.dirty = true;
+    if (app.rightScroll <= 0 || app.rightScroll >= maxScroll ||
+        std::abs(app.touchScrollVel) < 40.0) {
+      app.touchScrollVel = 0;
+      app.touchScrollFling = false;
+    }
+  } else if (app.touchScrollFling && !app.touchDragActive && app.page == Page::Dynamic &&
+      (app.touchListKind == 5 || app.touchListKind == 6)) {
+    int* scroll = app.touchListKind == 5 ? &app.dynScroll : &app.dynCommentScroll;
+    int maxScroll = app.touchListKind == 5 ? dynFeedMaxScroll(app) : dynCommentMaxScroll(app);
+    int before = *scroll;
+    *scroll = clampInt(*scroll + (int)std::lround(app.touchScrollVel * dt), 0, maxScroll);
+    app.touchScrollVel *= std::exp(-5.0 * dt);
+    if (*scroll != before) app.dirty = true;
+    if (*scroll <= 0 || *scroll >= maxScroll || std::abs(app.touchScrollVel) < 40.0) {
+      app.touchScrollVel = 0;
+      app.touchScrollFling = false;
+    }
+  } else if (app.touchScrollFling && !app.touchDragActive) {
     TouchList list;
     if (!touchListFor(app, app.touchListKind, list)) {
       app.touchScrollFling = false;
@@ -6833,13 +7444,114 @@ void render(App& app) {
       drawTop(app);
       drawAppBar(app);
       c.endCache();
+      if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) && c.cacheTexture()) {
+        readTextureLayer(c, c.cacheTexture(), W, PANEL + APPBAR_H, app.glesTopLayer);
+      }
       topKey = key;
     }
     c.drawCacheOpaque(0, 0);
   }
   double pt2 = fq::nowSeconds();
 
-  if (app.page == Page::Live) {
+  if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) &&
+      (app.page == Page::Home || app.page == Page::History || app.page == Page::Favorites ||
+       (app.page == Page::Search && app.searchDone))) {
+    static std::string chromeKey;
+    std::string ck = std::to_string(static_cast<int>(app.page)) + "|" +
+                     std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
+                     std::to_string(static_cast<int>(app.zone)) + "|" + nowClockString();
+    if (app.page == Page::Search) {
+      ck += "|s" + std::to_string(app.searchTab) + "|" + app.query + "|" +
+            std::to_string(static_cast<int>(searchCardsRef(app).size()));
+    }
+    if (ck != chromeKey) {
+      drawRail(app);
+      drawAppBar(app);
+      if (app.page == Page::Home) drawHomeTabs(app);
+      if (app.page == Page::Search) drawSearchChrome(app);
+      drawBrowseModeBar(app);
+      readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
+      chromeKey = ck;
+    }
+  }
+
+  const bool glesFullPage = app.page == Page::Settings || app.page == Page::Profile;
+  if (getenv("BILIRGDS_GLES_COMPOSITE") && glesFullPage) {
+    static std::string fullKey;
+    std::string fk = std::to_string(static_cast<int>(app.page)) + "|" +
+                     std::to_string(app.inputSeq) + "|" + std::to_string(app.rail) + "|" +
+                     std::to_string(static_cast<int>(app.zone)) + "|" +
+                     std::to_string(app.settingsRow) + "|" + std::to_string(app.profileRow) +
+                     "|" + nowClockString() + "|" + (app.me.logged ? "1" : "0") + "|" +
+                     app.me.name + "|" + app.me.face + "|" + std::to_string(app.me.following) +
+                     "|" + std::to_string(app.me.follower) + "|" +
+                     std::to_string(app.me.likes) + "|" + std::to_string(app.defaultQuality) +
+                     "|" + std::to_string(app.liveQn) + "|" + (app.showStats ? "1" : "0") +
+                     "|" + (app.danmaku ? "1" : "0") + "|" + std::to_string(app.danmakuArea);
+    if (fk != fullKey) {
+      drawRail(app);
+      drawAppBar(app);
+      if (app.page == Page::Settings) drawSettings(app); else drawProfile(app);
+      drawBrowseModeBar(app);
+      readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
+      fullKey = fk;
+    }
+  }
+
+  const bool glesPlayer = getenv("BILIRGDS_GLES_COMPOSITE") && app.page == Page::Player &&
+                          app.rightTab == RT_COMMENTS && !app.detail.comments.empty() &&
+                          !app.detail.loading && !app.tabCommentsLoading;
+  if (glesPlayer) {
+    static std::string playerChromeKey;
+    std::string pk = std::to_string(app.inputSeq) + "|" + (app.playing ? "1" : "0") +
+                     "|" + std::to_string(app.rightTab) + "|" + std::to_string((int)app.zone) +
+                     "|" + std::to_string(app.playerSettingRow) + "|" +
+                     std::to_string(app.quality) + "|" + std::to_string(app.volume) +
+                     "|" + (app.showStats ? "1" : "0") + "|" + (app.danmaku ? "1" : "0") +
+                     "|" + nowClockString();
+    if (pk != playerChromeKey) {
+      drawPlayer(app, true, true);
+      readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
+      playerChromeKey = pk;
+    }
+    playerCommentLayerTexture(app);
+    playerProgressLayerTexture(app);
+  }
+
+  if (getenv("BILIRGDS_GLES_COMPOSITE")) {
+    if (app.page == Page::Home) homeCardsTexture(app);
+    else if (app.page == Page::History)
+      feedCardsTexture(app, app.historyCards, app.histFocus, "history");
+    else if (app.page == Page::Favorites)
+      feedCardsTexture(app, app.favCards, app.favFocus, "favorites");
+    else if (app.page == Page::Search && app.searchDone)
+      searchCardsTexture(app);
+  }
+  const bool glesPage = app.page == Page::Home || app.page == Page::History ||
+                        app.page == Page::Favorites ||
+                        (app.page == Page::Search && app.searchDone) || glesFullPage || glesPlayer;
+  const bool glesLoading = app.page == Page::History ? app.historyLoadingMore
+                          : app.page == Page::Favorites ? app.favLoadingMore
+                          : app.page == Page::Search ? searchActiveLoading(app)
+                          : app.page == Page::Player ? false
+                          : app.feedLoadingMore[app.homeTab];
+  const bool glesBlocking = app.showKeyboard || app.showLogin || app.showAbout ||
+                            app.showQuality ||
+                            (app.page == Page::Player && app.toastOn());
+  const bool glesTransient = app.toastOn() || glesLoading;
+  if (glesTransient && app.page != Page::Player) {
+    bool loadingPill = glesLoading && app.page != Page::Search;
+    toastLayerTexture(app, loadingPill);
+  } else if (app.page != Page::Player) {
+    app.glesOverlayLayer = GlesLayer{};
+  }
+  const bool glesSkipSoftware =
+      getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
+      glesPage && !glesBlocking && app.glesChromeLayer.valid() &&
+      (glesFullPage || app.glesCardsLayer.valid());
+  if (glesSkipSoftware) {
+    // Bottom is already composed from the cached GL layers below.
+  } else if (app.page == Page::Live) {
     drawLiveBottom(app);
   } else if (app.page == Page::Player) {
     drawPlayer(app);
@@ -6879,6 +7591,49 @@ void render(App& app) {
   if (app.showLogin) drawLogin(app);
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
+  if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && glesPage &&
+      !glesBlocking && app.glesChromeLayer.valid() &&
+      (glesFullPage || app.glesCardsLayer.valid())) {
+    // GL coordinates are relative to the 1024x768 bottom panel; the grid tops
+    // are canvas coordinates (PANEL + ...).
+    if (glesFullPage) {
+      GlesLayer noCards;
+      app.plat.presentBottomGles(app.glesChromeLayer, noCards, 0, 0, 0, 0, 0,
+                                 &app.glesOverlayLayer);
+    } else if (glesPlayer) {
+      app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, 0, 90, 1024, 560,
+                                 app.bodyScroll, &app.glesOverlayLayer);
+    } else {
+      int gridTop = app.page == Page::Search ? SEARCH_GRID_TOP : HOME_TOP;
+      int scroll = app.page == Page::Search ? app.searchResultScroll
+                   : app.page == Page::History ? app.histScroll
+                   : app.page == Page::Favorites ? app.favScroll
+                   : app.gridScroll;
+      int cy = gridTop - 6 - PANEL;
+      int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
+      app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
+                                 app.glesCardsLayer.w, ch, scroll,
+                                 &app.glesOverlayLayer);
+    }
+    // Player top is owned by libmpv while video is active; never overlay the
+    // cached top preview there or the video and the UI alternate/flicker.
+    if (app.glesTopLayer.valid() && app.page != Page::Player)
+      app.plat.presentTopGles(app.glesTopLayer);
+  }
+  if (getenv("BILIRGDS_DUMP_LAYERS")) {
+    static bool dumped = false;
+    if (!dumped && app.glesTopLayer.valid() && app.glesCardsLayer.valid() &&
+        app.glesChromeLayer.valid()) {
+      dumped = true;
+      bool a = writeLayerPPM(app.glesTopLayer, app.paths.data + "/gles-top.ppm");
+      bool b = writeLayerPPM(app.glesCardsLayer, app.paths.data + "/gles-cards.ppm");
+      bool d = writeLayerPPM(app.glesChromeLayer, app.paths.data + "/gles-chrome.ppm");
+      fq::logInfo("gles layers dump top=%d cards=%d chrome=%d dims=%dx%d/%dx%d/%dx%d",
+                  a ? 1 : 0, b ? 1 : 0, d ? 1 : 0, app.glesTopLayer.w, app.glesTopLayer.h,
+                  app.glesCardsLayer.w, app.glesCardsLayer.h, app.glesChromeLayer.w,
+                  app.glesChromeLayer.h);
+    }
+  }
   if (prof) {
     double pt3 = fq::nowSeconds();
     fq::logInfo("profile fill=%.1f top=%.1f content=%.1f total=%.1f page=%d",

@@ -20,6 +20,9 @@
 #include "platform.h"
 #include "volume.h"
 #include "ui.h"
+#ifdef BANANA
+#include "banana_drm.h"
+#endif
 
 namespace {
 using namespace duo;
@@ -114,6 +117,20 @@ int main(int argc, char** argv) {
   paths.ensure();
   logInit(paths.data);
   logInfo("bili-rg-ds-plus start root=%s", paths.root.c_str());
+
+#ifdef BANANA
+  if (getenv("BILIRGDS_GLES_PROBE")) {
+    BananaDrm probe;
+    if (!probe.init(1024, 768)) {
+      logError("gles probe: drm/egl init failed");
+      return 2;
+    }
+    bool ok = probe.probeBottomGL(6);
+    probe.shutdown();
+    logInfo("gles probe: %s", ok ? "ok" : "failed");
+    return ok ? 0 : 3;
+  }
+#endif
 
   ScreenInfo sc = detectScreen();
   Platform plat;
@@ -291,6 +308,7 @@ int main(int argc, char** argv) {
     const bool inputNow = in.anyAction() || std::fabs(in.axisX) > 0.01f ||
                           std::fabs(in.axisY) > 0.01f;
     if (hadInput) {
+      if (inputNow) ++app.inputSeq;
       handleInput(app, in);
     }
     // 播放中把下屏重绘降到约 12fps，把 CPU 让给 4K 解码；进度条仍会走。

@@ -1,4 +1,5 @@
 #include "platform.h"
+#include "gles_layer.h"
 
 #include <fcntl.h>
 #include <linux/input.h>
@@ -308,7 +309,33 @@ void Platform::setTopVisible(bool v) {
 #endif
 }
 
+void Platform::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
+                                 int cardsX, int cardsY, int cardsW, int cardsH, int scrollY,
+                                 const duo::GlesLayer* overlay) {
+#ifdef BANANA
+  if (headless_) return;
+  if (drm_.presentBottomGles(chrome, cards, cardsX, cardsY, cardsW, cardsH, scrollY, false,
+                              overlay)) {
+    glesBottomActive_ = true;
+  }
+#else
+  (void)chrome; (void)cards; (void)cardsX; (void)cardsY; (void)cardsW; (void)cardsH;
+  (void)scrollY;
+#endif
+}
+
+void Platform::presentTopGles(const duo::GlesLayer& top) {
+#ifdef BANANA
+  if (headless_) return;
+  if (drm_.presentTopGles(top, false)) glesTopActive_ = true;
+#else
+  (void)top;
+#endif
+}
+
 void Platform::begin() {
+  glesBottomActive_ = false;
+  glesTopActive_ = false;
   SDL_SetRenderTarget(renderer_, canvas_);
   SDL_RenderSetViewport(renderer_, nullptr);
   SDL_RenderSetClipRect(renderer_, nullptr);
@@ -343,10 +370,20 @@ void Platform::end() {
 
 #ifdef BANANA
   if (!headless_) {
-    if (!drm_.presentUI(surface_->pixels, surface_->pitch, screen_.canvasW, screen_.canvasH,
-                        !drm_.videoActive())) {
-      logWarn("banana presentUI failed");
+    bool includeTop = !drm_.videoActive() && !glesTopActive_;
+    bool includeBottom = !glesBottomActive_;
+    int flips = 0;
+    if (includeTop || includeBottom) {
+      if (!drm_.presentUI(surface_->pixels, surface_->pitch, screen_.canvasW, screen_.canvasH,
+                          includeTop, includeBottom, false)) {
+        logWarn("banana presentUI failed");
+      }
+      if (includeTop) ++flips;
+      if (includeBottom) ++flips;
     }
+    if (glesTopActive_) ++flips;
+    if (glesBottomActive_) ++flips;
+    if (flips > 0 && !drm_.waitFlips(flips)) logWarn("banana: batched flip wait failed");
   }
   return;
 #endif
