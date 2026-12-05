@@ -30,20 +30,20 @@ void thickLine(Canvas& c, int x0, int y0, int x1, int y1, int thick, SDL_Color c
 }  // namespace
 
 void iconPlay(Canvas& c, int cx, int cy, int s, SDL_Color col) {
-  int w = s * 7 / 10;
+  int w = s * 3 / 5;
   int h = s / 2;
-  int th = std::max(2, s / 6);  // 与暂停条同级的线宽
-  // 包围盒严格居中；描边画粗，避免小尺寸三角看起来只有一根细线
-  c.line(cx - w / 2, cy - h, cx - w / 2, cy + h, th, col);
-  c.line(cx - w / 2, cy - h, cx + w / 2, cy, th, col);
-  c.line(cx - w / 2, cy + h, cx + w / 2, cy, th, col);
+  // Filled triangle with its bounding box centered on (cx, cy).
+  c.triangle(cx - w / 2, cy - h, cx - w / 2, cy + h, cx + w / 2, cy, col);
 }
 
 void iconPause(Canvas& c, int cx, int cy, int s, SDL_Color col) {
-  int w = s / 5;
+  int bw = std::max(3, s / 4);
+  int gap = std::max(3, s / 8);
+  int total = bw * 2 + gap;
+  int left = cx - total / 2;
   int h = s / 2;
-  c.roundRect(SDL_Rect{cx - w - 3, cy - h, w, h * 2}, 2, col);
-  c.roundRect(SDL_Rect{cx + 3, cy - h, w, h * 2}, 2, col);
+  c.roundRect(SDL_Rect{left, cy - h, bw, h * 2}, 2, col);
+  c.roundRect(SDL_Rect{left + bw + gap, cy - h, bw, h * 2}, 2, col);
 }
 
 void iconNext(Canvas& c, int cx, int cy, int s, SDL_Color col) {

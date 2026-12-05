@@ -325,7 +325,7 @@ void drawKeycap(Canvas& c, int x, int y, const std::string& label) {
   SDL_Rect r{x, y, w, 28};
   c.roundRect(r, 8, theme::SURFACE3);
   c.roundRectOutline(r, 8, 1, theme::LINE);
-  c.textCenter(label, x + w / 2, y + 4, theme::TEXT_DIM, 15);
+  c.textCenter(label, x + w / 2, y + (28 - c.lineHeight(15)) / 2, theme::TEXT_DIM, 15);
 }
 
 struct Hit {
@@ -413,21 +413,21 @@ void drawSettingsTop(App& app) {
   Canvas& c = app.canvas;
   c.rect(SDL_Rect{0, 0, W, PANEL}, theme::BG);
   c.gradientV(SDL_Rect{0, 0, W, PANEL}, theme::BG, theme::SURFACE);
-  c.circle(190, PANEL / 2, 190, theme::SURFACE2);
+  c.circle(310, PANEL / 2, 190, theme::SURFACE2);
   if (SDL_Texture* tex = c.image(app.paths.assets + "/icon-300.png", "settings-top-icon", 300))
-    c.drawImage(tex, SDL_Rect{40, PANEL / 2 - 150, 300, 300});
-  c.text("BiliRGDSPlus", 430, 210, theme::TEXT, 54);
-  c.text("B 站 · 双屏 · 原生播放器", 432, 286, theme::TEXT_DIM, 26);
-  c.text("上屏视频 · 下屏交互 · 双 1024×768", 432, 334, theme::TEXT_FAINT, 20);
+    c.drawImage(tex, SDL_Rect{160, PANEL / 2 - 150, 300, 300});
+  c.text("Bilinana", 550, 210, theme::TEXT, 54);
+  c.text("B 站 · 双屏 · 原生播放器", 552, 286, theme::TEXT_DIM, 26);
+  c.text("上屏视频 · 下屏交互 · 双 1024×768", 552, 334, theme::TEXT_FAINT, 20);
   const char* chips[] = {"上屏视频", "下屏 UI", "双 1024×768"};
-  int x = 432;
+  int x = 552;
   for (auto* s : chips) {
     int w = c.measure(s, 18) + 28;
     c.roundRect(SDL_Rect{x, 396, w, 38}, 19, theme::SURFACE2);
     c.textCenter(s, x + w / 2, 396 + 10, theme::TEXT_DIM, 18);
     x += w + 12;
   }
-  c.text("设置 · 账号 / 清晰度 / 弹幕 / 性能", 432, 486, theme::TEXT_FAINT, 18);
+  c.text("设置 · 账号 / 清晰度 / 弹幕 / 性能", 552, 486, theme::TEXT_FAINT, 18);
   c.hline(120, W - 120, PANEL - 48, theme::LINE);
   c.textCenter("PREVIEW · 设置", W / 2, PANEL - 36, theme::TEXT_FAINT, 16);
 }
@@ -471,7 +471,7 @@ void drawTop(App& app) {
     c.roundRect(SDL_Rect{40, 30, 28, 28}, 8, theme::ACCENT);
     kit::iconPlay(c, 56, 44, 13, WHITE);
   }
-  c.text("BiliRGDSPlus", 82, 33, theme::TEXT, 20);
+  c.text("Bilinana", 82, 33, theme::TEXT, 20);
 
   // 只读标识
   SDL_Rect pill{W - 226, 28, 192, 32};
@@ -628,8 +628,8 @@ void drawTop(App& app) {
   int by = 654;
   drawKeycap(c, ix, by, "A");
   int kw = std::max(30, c.measure("A", 15) + 16);
-  c.text("开始播放 ·", ix + kw + 8, by + 4, theme::TEXT_DIM, 14);
-  int bx2 = ix + kw + 8 + c.measure("开始播放 · ", 14) + 4;
+  c.text("开始播放", ix + kw + 8, by + 4, theme::TEXT_DIM, 14);
+  int bx2 = ix + kw + 8 + c.measure("开始播放", 14) + 16;
   drawKeycap(c, bx2, by, "B");
   int bw2 = std::max(30, c.measure("B", 15) + 16);
   c.text("返回", bx2 + bw2 + 8, by + 4, theme::TEXT_DIM, 14);
@@ -761,38 +761,38 @@ void drawBrowseModeBar(App& app) {
     case Page::Home:
       drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"X", "刷新"}, {"Y", "搜索"},
                         {"L1/R1", "切换"}, {"START", "设置"}},
-                  "BILIRGDS · 浏览");
+                  "BILINANA · 浏览");
       break;
     case Page::Search:
       drawModeBar(app, {{"A", "输入/选择"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                  "BILIRGDS · 搜索");
+                  "BILINANA · 搜索");
       break;
     case Page::History:
       drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                  "BILIRGDS · 历史");
+                  "BILINANA · 历史");
       break;
     case Page::Favorites:
       drawModeBar(app, {{"A", "播放"}, {"B", "返回"}, {"Y", "搜索"}, {"START", "设置"}},
-                  "BILIRGDS · 收藏");
+                  "BILINANA · 收藏");
       break;
     case Page::Dynamic:
       drawModeBar(app, {{"D-PAD", "选动态 / 图片"}, {"A", "播放 / 看大图"}, {"B", "返回"},
                         {"SELECT", "展开评论"}, {"L2/R2", "楼中楼翻页"}},
-                  "BILIRGDS · 动态");
+                  "BILINANA · 动态");
       break;
     case Page::Profile:
       if (app.auth.logged())
-        drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"START", "设置"}}, "BILIRGDS · 我的");
+        drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"START", "设置"}}, "BILINANA · 我的");
       else
         drawModeBar(app, {{"A", "进入"}, {"B", "返回"}, {"Y", "登录"}, {"START", "设置"}},
-                    "BILIRGDS · 我的");
+                    "BILINANA · 我的");
       break;
     case Page::Settings:
       if (app.auth.logged())
-        drawModeBar(app, {{"A", "切换"}, {"B", "返回"}, {"START", "退出"}}, "BILIRGDS · 设置");
+        drawModeBar(app, {{"A", "切换"}, {"B", "返回"}, {"START", "退出"}}, "BILINANA · 设置");
       else
         drawModeBar(app, {{"A", "登录/切换"}, {"B", "返回"}, {"START", "退出"}},
-                    "BILIRGDS · 设置");
+                    "BILINANA · 设置");
       break;
     default: break;
   }
@@ -819,7 +819,6 @@ void drawAppBar(App& app) {
   std::string clock = nowClockString();
   int cw = c.measure(clock, 17);
   c.text(clock, W - PAD - cw, PANEL + 22, theme::TEXT_DIM, 17);
-  kit::iconWifi(c, W - PAD - cw - 34, PANEL + 30, 18, theme::TEXT_FAINT);
   c.hline(RAIL_W, W, PANEL + APPBAR_H - 1, theme::LINE);
 }
 
@@ -845,16 +844,17 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
     int kw = h.first == "D-PAD" ? 22 : std::max(30, c.measure(h.first, 15) + 16);
     return kw + 8 + c.measure(h.second, 17) + 26;
   };
+  const int hintTop = MODE_Y + (MODE_H - c.lineHeight(17)) / 2;
   auto drawHint = [&](const std::pair<std::string, std::string>& h, int x) {
     int kw = 0;
     if (h.first == "D-PAD") {
-      drawDpadIcon(c, x + 2, MODE_Y + 14, 18, theme::TEXT_DIM);
+      drawDpadIcon(c, x + 2, MODE_Y + (MODE_H - 18) / 2, 18, theme::TEXT_DIM);
       kw = 22;
     } else {
-      drawKeycap(c, x, MODE_Y + 9, h.first);
+      drawKeycap(c, x, MODE_Y + (MODE_H - 28) / 2, h.first);
       kw = std::max(30, c.measure(h.first, 15) + 16);
     }
-    c.text(h.second, x + kw + 8, MODE_Y + 11, theme::TEXT_DIM, 17);
+    c.text(h.second, x + kw + 8, hintTop, theme::TEXT_DIM, 17);
     return x + kw + 8 + c.measure(h.second, 17) + 26;
   };
 
@@ -869,7 +869,7 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
   if (split > 0 && rx < x + 24) rx = x + 24;
   for (int i = split; i < static_cast<int>(hints.size()); ++i) rx = drawHint(hints[i], rx);
 
-  c.textRight(right, W - PAD, MODE_Y + 11, theme::TEXT_FAINT, 16);
+  c.textRight(right, W - PAD, MODE_Y + (MODE_H - c.lineHeight(16)) / 2, theme::TEXT_FAINT, 16);
 }
 
 // ---------------------------------------------------------------- 卡片
@@ -1246,7 +1246,7 @@ std::vector<SettingRow> settingRows(App& app) {
       {"弹幕区域", area, false},
       {"播放器内核", "内置 libmpv（rkmpp 零拷贝）", false},
       {"封面缓存", "1800 张 / 120 MB", false},
-      {"关于 BiliRGDSPlus", "0.9.44 · 双屏版", false},
+      {"关于 Bilinana", "0.9.44 · 双屏版", false},
   };
 }
 
@@ -1311,53 +1311,76 @@ void drawSettings(App& app) {
 
 // ---------------------------------------------------------------- 关于
 // 作者公开信息写死，保证 release 包不携带任何鉴权文件；关注接口使用用户自己的登录态。
-constexpr long long kAuthorMid = 368699522;
-constexpr const char* kAuthorName = "摸鱼王Pisce";
-constexpr const char* kAuthorFace =
-    "https://i2.hdslb.com/bfs/face/31365fe8b7263eeadbc234b94c07782b61738536.jpg";
-constexpr const char* kRepoUrl = "github.com/pisce188/Bili-RG-DS-Plus";
+struct AboutPerson {
+  long long mid;
+  const char* name;
+  const char* role;
+  const char* face;
+};
+
+constexpr AboutPerson kAboutPeople[4] = {
+    {368699522, "摸鱼王Pisce", "原作者",
+     "https://i2.hdslb.com/bfs/face/31365fe8b7263eeadbc234b94c07782b61738536.jpg"},
+    {663052, "Majirefy", "修改 · 适配",
+     "https://i1.hdslb.com/bfs/face/455d3653e29cce832d5d7c9eae2480771fdb058a.jpg"},
+    {63650, "知喵~", "底层支持",
+     "https://i2.hdslb.com/bfs/face/f165eee46ec6200a6b205248244431a63a589411.gif@96w_96h.png"},
+    {181115251, "Augix频道", "频道支持",
+     "https://i1.hdslb.com/bfs/face/5ce74265b1df97adac7c168990b2ce52fafafd54.png"},
+};
+
+constexpr const char* kRepoUrl = "github.com/Majirefy/Bilinana";
+constexpr const char* kOriginalRepoUrl = "github.com/pisce188/Bili-RG-DS-Plus";
 
 void openAbout(App& app) {
   app.showAbout = true;
-  app.aboutFollowed = false;
-  app.aboutFollowLoading = false;
   app.aboutErr.clear();
   ++app.aboutGen;
-  int gen = app.aboutGen;
+  const int gen = app.aboutGen;
+  for (int i = 0; i < 4; ++i) {
+    app.aboutFollowed[i] = false;
+    app.aboutFollowLoading[i] = false;
+  }
   if (!app.auth.logged()) { app.dirty = true; return; }
-  auto auth = app.auth;
-  app.tasks.post([&app, auth, gen]() {
-    bool following = false;
-    std::string err;
-    bool ok = fetchUserRelation(auth, kAuthorMid, following, err);
-    app.tasks.postMain([&app, gen, ok, following, err]() {
-      if (gen != app.aboutGen || !app.showAbout) return;
-      if (ok) app.aboutFollowed = following;
-      else app.aboutErr = err;
-      app.dirty = true;
+  const bili::Auth auth = app.auth;
+  for (int i = 0; i < 4; ++i) {
+    const long long mid = kAboutPeople[i].mid;
+    app.tasks.post([&app, auth, gen, i, mid] {
+      bool following = false;
+      std::string err;
+      bool ok = fetchUserRelation(auth, mid, following, err);
+      app.tasks.postMain([&app, gen, i, ok, following, err]() mutable {
+        if (gen != app.aboutGen || !app.showAbout) return;
+        if (ok) app.aboutFollowed[i] = following;
+        else if (!err.empty()) app.aboutErr = err;
+        app.dirty = true;
+      });
     });
-  });
+  }
 }
 
-void toggleAuthorFollow(App& app) {
+void toggleAuthorFollow(App& app, int idx) {
+  if (idx < 0 || idx >= 4) return;
   if (!app.auth.logged()) {
     app.notify("请先登录");
     return;
   }
-  if (app.aboutFollowed || app.aboutFollowLoading) return;
-  app.aboutFollowLoading = true;
+  if (app.aboutFollowed[idx] || app.aboutFollowLoading[idx]) return;
+  const long long mid = kAboutPeople[idx].mid;
+  const std::string name = kAboutPeople[idx].name;
+  app.aboutFollowLoading[idx] = true;
   ++app.aboutGen;
-  int gen = app.aboutGen;
-  auto auth = app.auth;
-  app.tasks.post([&app, auth, gen]() {
+  const int gen = app.aboutGen;
+  const bili::Auth auth = app.auth;
+  app.tasks.post([&app, auth, gen, idx, mid, name] {
     std::string err;
-    bool ok = modifyFollow(auth, kAuthorMid, true, err);
-    app.tasks.postMain([&app, gen, ok, err]() {
+    bool ok = modifyFollow(auth, mid, true, err);
+    app.tasks.postMain([&app, gen, idx, ok, name, err]() mutable {
       if (gen != app.aboutGen || !app.showAbout) return;
-      app.aboutFollowLoading = false;
+      app.aboutFollowLoading[idx] = false;
       if (ok) {
-        app.aboutFollowed = true;
-        app.notify("已关注 " + std::string(kAuthorName));
+        app.aboutFollowed[idx] = true;
+        app.notify("已关注 " + name);
       } else {
         app.aboutErr = err;
         app.notify("关注失败：" + err);
@@ -1369,42 +1392,60 @@ void toggleAuthorFollow(App& app) {
 
 void drawAboutDialog(App& app) {
   Canvas& c = app.canvas;
-  c.rect(SDL_Rect{0, PANEL, W, PANEL}, SDL_Color{0, 0, 0, 170});
-  SDL_Rect d{152, PANEL + 150, 720, 420};
+  c.rect(SDL_Rect{0, PANEL, W, PANEL}, SDL_Color{0, 0, 0, 180});
+  SDL_Rect d{92, PANEL + 48, 840, 656};
   c.roundRect(d, 22, theme::SURFACE);
   c.roundRectOutline(d, 22, 1, theme::LINE);
-  c.text("关于 BiliRGDSPlus", d.x + 32, d.y + 24, theme::TEXT, 26);
+  c.text("关于 Bilinana", d.x + 32, d.y + 24, theme::TEXT, 26);
   c.textRight("×", d.x + d.w - 30, d.y + 20, theme::TEXT_DIM, 30);
 
-  int y = d.y + 82;
+  int y = d.y + 78;
   c.text("这是一个开源项目。", d.x + 32, y, theme::TEXT, 20);
-  y += 40;
-  c.text("github：", d.x + 32, y, theme::TEXT_DIM, 18);
-  c.textEllipsis(kRepoUrl, d.x + 112, y, d.w - 150, theme::TEXT, 18);
-  y += 56;
+  c.text("专为 RG DS Plus / BananaOS 适配的双屏哔哩哔哩客户端。", d.x + 32, y + 32,
+         theme::TEXT_DIM, 17);
+  y += 72;
+  c.text("原 GitHub", d.x + 32, y, theme::TEXT_FAINT, 15);
+  c.textEllipsis(kOriginalRepoUrl, d.x + 140, y, d.w - 180, theme::TEXT, 16);
+  y += 26;
+  c.text("新 GitHub", d.x + 32, y, theme::TEXT_FAINT, 15);
+  c.textEllipsis(kRepoUrl, d.x + 140, y, d.w - 180, theme::TEXT, 16);
+  y += 42;
+  c.hline(d.x + 32, d.x + d.w - 32, y, theme::LINE);
 
-  Card author;
-  author.face = kAuthorFace;
-  SDL_Texture* face = faceTextureFor(app, author);
-  c.roundRect(SDL_Rect{d.x + 32, y - 4, 64, 64}, 18, theme::SURFACE3);
-  if (face) c.drawImageCover(face, SDL_Rect{d.x + 32, y - 4, 64, 64});
-  else kit::iconUser(c, d.x + 64, y + 28, 40, theme::TEXT_DIM);
-  c.text("作者 B 站", d.x + 116, y + 2, theme::TEXT_FAINT, 14);
-  c.text(kAuthorName, d.x + 116, y + 22, theme::TEXT, 22);
+  const int rowY[2] = {y + 30, y + 214};
+  const int colX[2] = {d.x + 46, d.x + 450};
+  for (int i = 0; i < 4; ++i) {
+    int col = i % 2 ? 1 : 0;
+    int row = i / 2;
+    int px = colX[col], py = rowY[row];
+    const AboutPerson& p = kAboutPeople[i];
 
-  SDL_Rect btn{d.x + d.w - 190, y + 10, 150, 44};
-  app.aboutBtnRect = btn;
-  bool disabled = app.aboutFollowed || app.aboutFollowLoading;
-  c.roundRect(btn, 22, disabled ? theme::SURFACE3 : theme::ACCENT);
-  c.textCenter(app.aboutFollowLoading ? "关注中…" : app.aboutFollowed ? "已关注" : "关注",
-               btn.x + btn.w / 2, btn.y + 12, disabled ? theme::TEXT_DIM : WHITE, 18);
-  if (!disabled && app.zone == Zone::SettingsRows && app.settingsRow == 9) focusRing(c, btn, 22);
-  if (!app.auth.logged()) {
-    c.text("（登录后可关注）", d.x + 116, y + 56, theme::TEXT_FAINT, 13);
+    Card person;
+    person.face = p.face;
+    SDL_Texture* face = faceTextureFor(app, person);
+    if (face) {
+      c.drawImageCover(face, SDL_Rect{px, py, 72, 72});
+    } else {
+      kit::iconUser(c, px + 36, py + 36, 44, theme::TEXT_DIM);
+    }
+    c.text(p.role, px + 92, py + 1, theme::TEXT_FAINT, 14);
+    c.text(p.name, px + 92, py + 22, theme::TEXT, 21);
+
+    SDL_Rect btn{px + 92, py + 54, 126, 34};
+    app.aboutFollowRects[i] = btn;
+    bool disabled = app.aboutFollowed[i] || app.aboutFollowLoading[i];
+    c.roundRect(btn, 17, disabled ? theme::SURFACE3 : theme::ACCENT);
+    c.textCenter(app.aboutFollowLoading[i] ? "关注中…" : app.aboutFollowed[i] ? "已关注" : "关注",
+                 btn.x + btn.w / 2, btn.y + (34 - c.lineHeight(17)) / 2,
+                 disabled ? theme::TEXT_DIM : WHITE, 17);
   }
-  y += 96;
-  c.text("关注支持一下喵～", d.x + 32, y, theme::TEXT, 21);
-  if (!app.aboutErr.empty()) c.textEllipsis(app.aboutErr, d.x + 32, d.y + d.h - 34, d.w - 64, theme::ERR, 13);
+
+  if (!app.auth.logged()) {
+    c.text("登录后可点击关注", d.x + 32, d.y + d.h - 34, theme::TEXT_FAINT, 14);
+  }
+  if (!app.aboutErr.empty()) {
+    c.textEllipsis(app.aboutErr, d.x + 180, d.y + d.h - 34, d.w - 220, theme::ERR, 13);
+  }
 }
 
 // ---------------------------------------------------------------- 播放控制台
@@ -4316,10 +4357,12 @@ bool touchOpenAt(App& app, const TouchList& list, int sx, int sy, int startScrol
 bool handleTouch(App& app, InputState& in) {
   int x = in.touchX, y = in.touchY;
   if (app.showAbout) {
-    const SDL_Rect& b = app.aboutBtnRect;
-    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-      toggleAuthorFollow(app);
-      return true;
+    for (int i = 0; i < 4; ++i) {
+      const SDL_Rect& b = app.aboutFollowRects[i];
+      if (b.w > 0 && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+        toggleAuthorFollow(app, i);
+        return true;
+      }
     }
     app.showAbout = false;
     app.dirty = true;
@@ -6680,7 +6723,7 @@ void handleInput(App& app, InputState& in) {
   }
   if (app.showAbout) {
     if (tap(in, Btn::B)) app.showAbout = false;
-    else if (tap(in, Btn::A)) toggleAuthorFollow(app);
+    else if (tap(in, Btn::A)) toggleAuthorFollow(app, 0);
     else if (tap(in, Btn::Left) || tap(in, Btn::Right)) { /* 单按钮，无切换 */ }
     app.dirty = true;
     return;

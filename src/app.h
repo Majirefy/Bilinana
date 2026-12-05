@@ -128,11 +128,11 @@ struct App {
   int settingsRow = 0;
   // 关于弹窗（作者信息固定公开，不含鉴权）
   bool showAbout = false;
-  bool aboutFollowed = false;
-  bool aboutFollowLoading = false;
+  bool aboutFollowed[4] = {false, false, false, false};
+  bool aboutFollowLoading[4] = {false, false, false, false};
   int aboutGen = 0;
   std::string aboutErr;
-  SDL_Rect aboutBtnRect{};
+  SDL_Rect aboutFollowRects[4]{};
   int histFocus = 0, histScroll = 0;
   int favFocus = 0, favScroll = 0;
 

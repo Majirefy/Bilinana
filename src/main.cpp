@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
 
   ScreenInfo sc = detectScreen();
   Platform plat;
-  if (!plat.init("BiliRGDSPlus", sc)) {
+  if (!plat.init("Bilinana", sc)) {
     logError("platform init failed");
     return 1;
   }
