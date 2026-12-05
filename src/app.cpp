@@ -2693,7 +2693,7 @@ void drawDynamicPage(App& app) {
         c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
       }
       if (!cm.time.empty())
-        c.textRight(cm.time, rightX + rightW - 18, ry + 4, theme::TEXT_FAINT, 14);
+        c.textRight(cm.time, rightX + rightW - 28, ry + 4, theme::TEXT_FAINT, 14);
       drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
       std::string foot = "赞 " + fmtCount(cm.like);
       if (cm.replies > 0) {
@@ -2982,7 +2982,7 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
             c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
           }
           if (!cm.time.empty())
-            c.textRight(cm.time, panel.x + panel.w - 18, ry + 4, theme::TEXT_FAINT, 14);
+            c.textRight(cm.time, panel.x + panel.w - 30, ry + 4, theme::TEXT_FAINT, 14);
           drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
           std::string foot = "赞 " + fmtCount(cm.like);
           if (cm.replies > 0) {
@@ -3060,9 +3060,9 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
         if (iy + 62 < view.y || iy > view.y + view.h) continue;
         bool on = i == app.detail.pageIndex;
         bool sel = i == app.rightCursor;
-        SDL_Rect r{panel.x + 12, iy, panel.w - 24, 54};
+        SDL_Rect r{panel.x + 18, iy, panel.w - 32, 54};
         if (on || sel) c.roundRect(r, 12, theme::SURFACE2);
-        if (sel) c.roundRectOutline(r, 12, 1, theme::withAlpha(theme::ACCENT, 150));
+        if (sel) c.roundRectOutline(r, 12, 2, theme::ACCENT);
         c.text("P" + std::to_string(i + 1), panel.x + 28, iy + 14,
                on ? theme::ACCENT : theme::TEXT_DIM, 19);
         c.textEllipsis(app.detail.parts[i].title, panel.x + 72, iy + 15, panel.w - 150,
@@ -3167,7 +3167,7 @@ static SDL_Texture* playerCommentLayerTexture(App& app) {
           c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
         }
         if (!cm.time.empty())
-          c.textRight(cm.time, panelX + panelW - 18, ry + 4, theme::TEXT_FAINT, 14);
+          c.textRight(cm.time, panelX + panelW - 30, ry + 4, theme::TEXT_FAINT, 14);
         drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
         std::string foot = "赞 " + fmtCount(cm.like);
         if (cm.replies > 0) {
@@ -4825,6 +4825,86 @@ bool handleDynamicTouch(App& app, InputState& in) {
   return true;
 }
 
+int playerRightMaxScroll(App& app) {
+  int n = app.rightTab == RT_PARTS ? (int)app.detail.parts.size()
+                                   : (int)app.detail.related.size();
+  int itemH = app.rightTab == RT_PARTS ? 62 : 82;
+  return std::max(0, n * itemH - 602);
+}
+
+bool handlePlayerRightTouch(App& app, InputState& in) {
+  if (app.page != Page::Player ||
+      (app.rightTab != RT_PARTS && app.rightTab != RT_RELATED)) return false;
+  int x = in.touchX, y = in.touchY;
+  const int panelX = 476, panelY = PANEL + 24, panelW = 528;
+  const int viewY = panelY + 66, viewH = 602;
+  if (app.touchDragActive && (app.touchListKind == 7 || app.touchListKind == 8)) {
+    int maxScroll = playerRightMaxScroll(app);
+    if (in.touchReleased) {
+      int dy = y - app.touchDragStartY;
+      bool moved = app.touchDragMoved || std::abs(dy) > 6;
+      app.touchDragActive = false;
+      app.touchDragMoved = false;
+      if (moved) {
+        app.rightScroll = clampInt(app.touchDragStartScroll - (int)std::lround(dy * 1.35),
+                                   0, maxScroll);
+        double dt = std::max(0.016, app.now - app.touchDragLastAt);
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+        app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
+      } else {
+        if (app.rightTab == RT_PARTS) {
+          int idx = (y - viewY - 6 + app.rightScroll) / 62;
+          if (idx >= 0 && idx < (int)app.detail.parts.size()) {
+            app.rightCursor = idx;
+            switchPart(app, idx);
+          }
+        } else {
+          int idx = (y - viewY - 6 + app.rightScroll) / 82;
+          if (idx >= 0 && idx < (int)app.detail.related.size()) {
+            app.rightCursor = idx;
+            openPlayer(app, app.detail.related[idx]);
+          }
+        }
+      }
+      app.dirty = true;
+      return true;
+    }
+    if (in.touchDown) {
+      int dy = y - app.touchDragStartY;
+      double dt = app.now - app.touchDragLastAt;
+      if (dt > 0.001) {
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+      }
+      app.touchDragLastY = y;
+      app.touchDragLastAt = app.now;
+      if (std::abs(dy) > 6) app.touchDragMoved = true;
+      if (app.touchDragMoved) {
+        app.rightScroll = clampInt(app.touchDragStartScroll - (int)std::lround(dy * 1.35),
+                                   0, maxScroll);
+        app.dirty = true;
+      }
+      return true;
+    }
+    return true;
+  }
+  if (!in.touchPressed && !in.touchDown) return false;
+  if (x < panelX || x > panelX + panelW || y < viewY || y > viewY + viewH) return false;
+  // Tapping the tab strip is handled by the normal player touch path.
+  app.touchDragActive = true;
+  app.touchDragMoved = false;
+  app.touchDragStartX = in.touchStartValid ? in.touchStartX : x;
+  app.touchDragStartY = in.touchStartValid ? in.touchStartY : y;
+  app.touchDragStartScroll = app.rightScroll;
+  app.touchDragLastY = app.touchDragStartY;
+  app.touchDragLastAt = app.now;
+  app.touchScrollVel = 0;
+  app.touchScrollFling = false;
+  app.touchListKind = app.rightTab == RT_PARTS ? 7 : 8;
+  return true;
+}
+
 bool handleTouch(App& app, InputState& in) {
   int x = in.touchX, y = in.touchY;
   if (app.showAbout) {
@@ -4876,6 +4956,7 @@ bool handleTouch(App& app, InputState& in) {
   // Dynamic feed/comments own their touch state; dispatch before the fixed
   // grid TouchList so a drag started here is not cleared as "invalid grid".
   if (app.page == Page::Dynamic && handleDynamicTouch(app, in)) return true;
+  if (app.page == Page::Player && handlePlayerRightTouch(app, in)) return true;
   // Video grids: finger drag scrolls; a short tap without movement opens the
   // card under the finger. Shared by home, search results, history, favorites.
   if (app.touchDragActive) {
@@ -6724,8 +6805,21 @@ void tick(App& app, double dt) {
     app.bodyScroll = maxScroll > 0 ? (app.bodyScroll + 8) % (maxScroll + 1) : 0;
     app.dirty = true;
   }
-  // Dynamic feed/comment inertia (separate from the fixed grid TouchList).
-  if (app.touchScrollFling && !app.touchDragActive && app.page == Page::Dynamic &&
+  // Player right-list inertia (parts/related).
+  if (app.touchScrollFling && !app.touchDragActive && app.page == Page::Player &&
+      (app.touchListKind == 7 || app.touchListKind == 8)) {
+    int maxScroll = playerRightMaxScroll(app);
+    int before = app.rightScroll;
+    app.rightScroll = clampInt(app.rightScroll + (int)std::lround(app.touchScrollVel * dt),
+                               0, maxScroll);
+    app.touchScrollVel *= std::exp(-5.0 * dt);
+    if (app.rightScroll != before) app.dirty = true;
+    if (app.rightScroll <= 0 || app.rightScroll >= maxScroll ||
+        std::abs(app.touchScrollVel) < 40.0) {
+      app.touchScrollVel = 0;
+      app.touchScrollFling = false;
+    }
+  } else if (app.touchScrollFling && !app.touchDragActive && app.page == Page::Dynamic &&
       (app.touchListKind == 5 || app.touchListKind == 6)) {
     int* scroll = app.touchListKind == 5 ? &app.dynScroll : &app.dynCommentScroll;
     int maxScroll = app.touchListKind == 5 ? dynFeedMaxScroll(app) : dynCommentMaxScroll(app);

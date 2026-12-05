@@ -34,3 +34,12 @@ The player composite branch still called `presentTopGles()` with the cached prev
 every GPU frame. While video was active, the top panel alternated between libmpv video
 and the cached preview, producing the flicker. Player pages now skip the top GL preview;
 the top panel is owned by the video path.
+
+## Parts panel
+
+- Parts / related lists now have touch drag + inertia and tap selection (`touchListKind`
+  7/8, dispatched before the generic grid drag).
+- The selected parts row now uses the same fill/border geometry as a selected comment:
+  inset `panel.x+18`, width `panel.w-32`, `SURFACE2` fill, 2px `ACCENT` outline.
+- Comment timestamps are inset from the focus frame (`-30` in the player, `-28` in the
+  dynamic panel) so the outline no longer covers the date.
