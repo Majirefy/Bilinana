@@ -27,3 +27,10 @@ The first Dynamic handler was called too late: an in-progress `touchDragActive` 
 fixed-grid branch, `touchListFor(kind=5/6)` failed, and that branch cleared the drag and
 returned. Dynamic touches are now dispatched before the grid drag branch. A temporary
 `dyn touch press` log confirms the handler is reached.
+
+## Top flicker root cause
+
+The player composite branch still called `presentTopGles()` with the cached preview on
+every GPU frame. While video was active, the top panel alternated between libmpv video
+and the cached preview, producing the flicker. Player pages now skip the top GL preview;
+the top panel is owned by the video path.

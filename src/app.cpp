@@ -7507,7 +7507,10 @@ void render(App& app) {
                                  app.glesCardsLayer.w, ch, scroll,
                                  &app.glesOverlayLayer);
     }
-    if (app.glesTopLayer.valid()) app.plat.presentTopGles(app.glesTopLayer);
+    // Player top is owned by libmpv while video is active; never overlay the
+    // cached top preview there or the video and the UI alternate/flicker.
+    if (app.glesTopLayer.valid() && app.page != Page::Player)
+      app.plat.presentTopGles(app.glesTopLayer);
   }
   if (getenv("BILIRGDS_DUMP_LAYERS")) {
     static bool dumped = false;
