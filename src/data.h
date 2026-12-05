@@ -155,6 +155,8 @@ bool fetchPgcDetail(const bili::Auth& a, long long seasonId, Detail& out, std::s
 bool fetchPgcDesc(const bili::Auth& a, long long seasonId, std::string& desc, std::string& err);
 bool fetchComments(const bili::Auth& a, long long aid, std::vector<Comment>& out, int& total,
                    std::string& err);
+bool fetchCommentsPage(const bili::Auth& a, int type, long long oid, int pn, int ps,
+                       std::vector<Comment>& out, int& total, std::string& err);
 bool fetchCommentsFor(const bili::Auth& a, int type, long long oid, std::vector<Comment>& out,
                       int& total, std::string& err);
 bool fetchDynamics(const bili::Auth& a, std::vector<Dynamic>& out, std::string& err,

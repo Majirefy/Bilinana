@@ -2761,10 +2761,10 @@ void drawPlayer(App& app) {
           if (ry + h < view.y) { ry += h; continue; }
           if (ry > view.y + view.h) break;
           bool sel = i == app.commentCursor;
-          SDL_Rect row{panel.x + 8, ry - 4, panel.w - 16, h - 4};
+          SDL_Rect row{view.x + 2, ry - 4, view.w - 4, h - 4};
           if (sel) {
             c.roundRect(row, 12, theme::SURFACE2);
-            c.roundRectOutline(row, 12, 1, theme::withAlpha(theme::ACCENT, 150));
+            c.roundRectOutline(row, 12, 2, theme::ACCENT);
           }
           // 真实头像；未下载完时退回首字圆形占位
           SDL_Rect av{panel.x + 26, ry + 10, 40, 40};
@@ -2876,11 +2876,21 @@ void drawPlayer(App& app) {
     }
     c.clearClip();
   }
-  if (app.rightTab == RT_COMMENTS && app.detail.commentTotal > 0) {
+  if (app.rightTab == RT_COMMENTS &&
+      (app.commentHasMore || app.commentLoadingMore)) {
     SDL_Rect more{panel.x + 16, panel.y + panel.h - 54, panel.w - 32, 40};
     c.roundRect(more, 12, theme::SURFACE2);
-    c.textCenter("查看全部 " + std::to_string(app.detail.commentTotal) + " 条评论  ›",
-                 more.x + more.w / 2, more.y + 9, theme::TEXT_DIM, 17);
+    std::string label;
+    if (app.commentLoadingMore) {
+      label = "正在加载更多评论…";
+    } else {
+      label = "加载更多评论";
+      if (app.detail.commentTotal > 0)
+        label += "（" + std::to_string((int)app.detail.comments.size()) + "/" +
+                 std::to_string(app.detail.commentTotal) + "）";
+      label += "  ›";
+    }
+    c.textCenter(label, more.x + more.w / 2, more.y + 9, theme::TEXT_DIM, 17);
   }
 
   const char* selHint = app.rightTab == RT_ABOUT ? "操作/关注"
@@ -2888,7 +2898,8 @@ void drawPlayer(App& app) {
                         : (app.rightTab == RT_PARTS ? "切分P" : "播放视频"));
   drawModeBar(app,
               {{"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
-               {"L1/R1", "右栏"}, {"SELECT", selHint}, {"L2/R2", "楼中楼翻页"}},
+               {"L1/R1", "右栏"}, {"START", "清晰度"}, {"SELECT", selHint},
+               {"L2/R2", "楼中楼翻页"}},
               "", 4);
 }
 
@@ -3287,6 +3298,61 @@ void applyQuality(App& app, int quality) {
   if (app.page == Page::Player) restartPlayback(app);
 }
 
+constexpr int COMMENT_VIEW_H = 684 - 82 - 52;
+
+int commentsContentHeight(App& app) {
+  int textW = 528 - 94;
+  int h = 8;
+  for (const Comment& cm : app.detail.comments)
+    h += commentHeight(app.canvas, cm, textW, cm.expanded);
+  return h;
+}
+
+int commentsMaxScroll(App& app) {
+  return std::max(0, commentsContentHeight(app) - COMMENT_VIEW_H);
+}
+
+void loadMoreComments(App& app) {
+  if (app.commentLoadingMore || !app.commentHasMore || app.detail.comments.empty()) return;
+  const bool pgc = app.detail.pgc;
+  const long long oid = pgc ? (app.detail.aid > 0 ? app.detail.aid : app.detail.epId)
+                            : app.detail.aid;
+  if (oid <= 0) return;
+  const int next = app.commentPage + 1;
+  const int gen = app.detailGen;
+  bili::Auth auth = app.auth;
+  app.commentLoadingMore = true;
+  app.dirty = true;
+  app.tasks.post([&app, gen, auth, oid, pgc, next] {
+    std::vector<Comment> cs;
+    int total = 0;
+    std::string err;
+    bool ok = fetchCommentsPage(auth, 1, oid, next, 20, cs, total, err);
+    app.tasks.postMain([&app, gen, ok, cs, total, next, err]() mutable {
+      if (gen != app.detailGen) return;
+      app.commentLoadingMore = false;
+      if (ok) {
+        for (Comment& c : cs) {
+          bool dup = false;
+          for (const Comment& old : app.detail.comments)
+            if (old.rpid == c.rpid) { dup = true; break; }
+          if (!dup) app.detail.comments.push_back(std::move(c));
+        }
+        app.commentPage = next;
+        if (total > 0) app.detail.commentTotal = total;
+        app.commentHasMore = (total > 0 && (int)app.detail.comments.size() < total) ||
+                             (int)cs.size() >= 20;
+        if (app.bodyScroll > commentsMaxScroll(app)) app.bodyScroll = commentsMaxScroll(app);
+        app.notify("已加载更多评论");
+      } else {
+        app.notify(err.empty() ? "评论加载失败" : err);
+        app.commentHasMore = false;
+      }
+      app.dirty = true;
+    });
+  });
+}
+
 void ensureComments(App& app) {
   if (app.tabCommentsLoaded || app.tabCommentsLoading) return;
   const bool pgc = app.detail.pgc;
@@ -3309,6 +3375,9 @@ void ensureComments(App& app) {
         app.detail.comments = cs;
         app.detail.commentTotal = total;
         app.tabCommentsLoaded = true;
+        app.commentPage = 1;
+        app.commentHasMore = total > 0 ? ((int)app.detail.comments.size() < total) : true;
+        app.commentLoadingMore = false;
         app.commentCursor = 0;
         app.bodyScroll = 0;
       }
@@ -3431,6 +3500,9 @@ void switchPart(App& app, int idx) {
     app.detail.commentErr.clear();
     app.commentCursor = 0;
     app.bodyScroll = 0;
+    app.commentPage = 1;
+    app.commentHasMore = false;
+    app.commentLoadingMore = false;
   }
   ensureDanmaku(app, app.cur.cid);
   loadPlay(app);
@@ -4386,6 +4458,104 @@ bool handleTouch(App& app, InputState& in) {
     }
   }
 
+  // Player comments: finger scroll, tap a comment to select/expand, and tap
+  // the "load more" button at the bottom. This is a touch area independent of
+  // the grid drag state above.
+  if (app.page == Page::Player && app.rightTab == RT_COMMENTS &&
+      !app.showQuality && !app.showKeyboard && !app.showLogin && !app.showAbout) {
+    const int cpx = 476, cpy = PANEL + 24, cpw = 528, cph = 684;
+    SDL_Rect view{cpx + 16, cpy + 66, cpw - 32, cph - 82 - 52};
+    SDL_Rect more{cpx + 16, cpy + cph - 54, cpw - 32, 40};
+    auto hitRow = [&](int sx, int sy) -> int {
+      int ry = view.y + 8 - app.bodyScroll;
+      int textW = 528 - 94;
+      for (int i = 0; i < static_cast<int>(app.detail.comments.size()); ++i) {
+        int h = commentHeight(app.canvas, app.detail.comments[i], textW,
+                              app.detail.comments[i].expanded);
+        if (sy >= ry - 4 && sy <= ry + h - 4) {
+          if (sx >= view.x && sx <= view.x + view.w) return i;
+          return -1;
+        }
+        ry += h;
+        if (ry > view.y + view.h) break;
+      }
+      return -1;
+    };
+    auto inMore = [&](int sx, int sy) {
+      return sx >= more.x && sx <= more.x + more.w && sy >= more.y && sy <= more.y + more.h;
+    };
+    if (app.commentTouchActive) {
+      int maxScroll = commentsMaxScroll(app);
+      if (in.touchReleased) {
+        int dy = y - app.commentTouchStartY;
+        bool moved = app.commentTouchMoved || std::abs(dy) > 6;
+        app.commentTouchActive = false;
+        app.commentTouchMoved = false;
+        if (moved) {
+          app.bodyScroll = clampInt(app.commentTouchStartScroll - dy, 0, maxScroll);
+          double dt = std::max(0.016, app.now - app.commentTouchLastAt);
+          double v = -static_cast<double>(y - app.commentTouchLastY) / dt;
+          app.commentTouchVel = std::clamp(v, -3000.0, 3000.0);
+          app.commentTouchFling = std::abs(app.commentTouchVel) > 120.0;
+          if (app.bodyScroll >= maxScroll - 80) loadMoreComments(app);
+        } else {
+          int idx = hitRow(x, y);
+          if (idx >= 0) {
+            app.commentCursor = idx;
+            if (app.detail.comments[idx].replies > 0) toggleCommentReplies(app, idx);
+            app.dirty = true;
+          }
+        }
+        return true;
+      }
+      if (in.touchDown) {
+        int dy = y - app.commentTouchStartY;
+        if (std::abs(dy) > 6) app.commentTouchMoved = true;
+        if (app.commentTouchMoved) {
+          app.bodyScroll = clampInt(app.commentTouchStartScroll - dy, 0, maxScroll);
+          if (app.bodyScroll >= maxScroll - 80) loadMoreComments(app);
+          app.dirty = true;
+        }
+        app.commentTouchLastY = y;
+        app.commentTouchLastAt = app.now;
+        return true;
+      }
+      return true;
+    }
+    if (in.touchPressed) {
+      if (inMore(x, y)) {
+        loadMoreComments(app);
+        return true;
+      }
+      if (x >= view.x && x <= view.x + view.w && y >= view.y && y <= view.y + view.h) {
+        app.commentTouchActive = true;
+        app.commentTouchMoved = false;
+        app.commentTouchStartY = y;
+        app.commentTouchLastY = y;
+        app.commentTouchStartScroll = app.bodyScroll;
+        app.commentTouchLastAt = app.now;
+        app.commentTouchVel = 0;
+        app.commentTouchFling = false;
+        if (in.touchReleased) {
+          app.commentTouchActive = false;
+          int dy = y - app.commentTouchStartY;
+          if (std::abs(dy) > 6) {
+            app.bodyScroll = clampInt(app.commentTouchStartScroll - dy, 0,
+                                      commentsMaxScroll(app));
+          } else {
+            int idx = hitRow(x, y);
+            if (idx >= 0) {
+              app.commentCursor = idx;
+              if (app.detail.comments[idx].replies > 0) toggleCommentReplies(app, idx);
+            }
+          }
+          app.dirty = true;
+        }
+        return true;
+      }
+    }
+  }
+
   if (!in.touchPressed) return false;
   if (y < PANEL) return false;
 
@@ -4961,6 +5131,9 @@ void loadDetail(App& app, const Card& card) {
   app.rightCursor = 0;
   app.rightScroll = 0;
   app.bodyScroll = 0;
+  app.commentPage = 1;
+  app.commentHasMore = false;
+  app.commentLoadingMore = false;
   app.detail.loading = true;
   bili::Auth auth = app.auth;
   const bool isPgc = card.pgc;
@@ -5805,6 +5978,9 @@ void openPlayer(App& app, const Card& card) {
   app.dur = card.durationSec > 0 ? card.durationSec : 1122;
   app.playing = true;
   app.bodyScroll = 0;
+  app.commentPage = 1;
+  app.commentHasMore = false;
+  app.commentLoadingMore = false;
   app.danmakuClock = 0;
   app.detail = Detail{};
   stopPlayback(app);
@@ -6039,6 +6215,25 @@ void tick(App& app, double dt) {
   } else if (!app.touchDragActive) {
     app.touchScrollFling = false;
     app.touchScrollVel = 0;
+  }
+  // Comment-panel inertia.
+  if (app.page == Page::Player && app.rightTab == RT_COMMENTS &&
+      app.commentTouchFling && !app.commentTouchActive) {
+    int maxScroll = commentsMaxScroll(app);
+    int before = app.bodyScroll;
+    app.bodyScroll = clampInt(app.bodyScroll + static_cast<int>(std::lround(app.commentTouchVel * dt)),
+                              0, maxScroll);
+    app.commentTouchVel *= std::exp(-5.0 * dt);
+    if (app.bodyScroll != before) app.dirty = true;
+    if (app.bodyScroll >= maxScroll - 80) loadMoreComments(app);
+    if (app.bodyScroll <= 0 || app.bodyScroll >= maxScroll ||
+        std::abs(app.commentTouchVel) < 40.0) {
+      app.commentTouchVel = 0;
+      app.commentTouchFling = false;
+    }
+  } else if (app.page != Page::Player || app.rightTab != RT_COMMENTS) {
+    app.commentTouchFling = false;
+    app.commentTouchVel = 0;
   }
   // 触摸松开事件若丢帧，三连动画不能一直挂着；0.35s 没有触摸状态就取消。
   if (app.tripleActive && app.now - app.tripleLastSeen > 0.35) {

@@ -693,6 +693,40 @@ bool fetchCommentsFor(const Auth& a, int type, long long oid, std::vector<Commen
   return true;
 }
 
+bool fetchCommentsPage(const Auth& a, int type, long long oid, int pn, int ps,
+                       std::vector<Comment>& out, int& total, std::string& err) {
+  out.clear();
+  total = 0;
+  if (oid <= 0 || type <= 0 || pn <= 0) {
+    err = "没有评论 id";
+    return false;
+  }
+  Json j;
+  std::string url = std::string(kApi) + "/x/v2/reply?type=" + std::to_string(type) +
+                    "&oid=" + std::to_string(oid) + "&sort=2&ps=" + std::to_string(ps) +
+                    "&pn=" + std::to_string(pn);
+  if (!httpJson(a, url, j, err)) return false;
+  const Json* d = j.get("data");
+  if (!d) {
+    err = "评论接口没有数据";
+    return false;
+  }
+  const Json* pg = d->get("page");
+  if (pg) total = static_cast<int>(pg->intOf("acount"));
+  if (total <= 0) {
+    const Json* cur = d->get("cursor");
+    if (cur) total = static_cast<int>(cur->intOf("all_count"));
+  }
+  const Json* arr = d->get("replies");
+  if (!arr || !arr->isArr()) return true;
+  for (const Json& it : arr->arr) {
+    Comment c;
+    parseComment(it, c, true);
+    if (!c.text.empty()) out.push_back(std::move(c));
+  }
+  return true;
+}
+
 bool fetchComments(const Auth& a, long long aid, std::vector<Comment>& out, int& total,
                    std::string& err) {
   return fetchCommentsFor(a, 1, aid, out, total, err);

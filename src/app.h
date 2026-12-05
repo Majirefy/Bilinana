@@ -319,6 +319,17 @@ struct App {
   double playRate = 1.0;
 
   int bodyScroll = 0;
+  int commentPage = 1;
+  bool commentLoadingMore = false;
+  bool commentHasMore = false;
+  bool commentTouchActive = false;
+  bool commentTouchMoved = false;
+  int commentTouchStartY = 0;
+  int commentTouchLastY = 0;
+  int commentTouchStartScroll = 0;
+  double commentTouchLastAt = 0;
+  double commentTouchVel = 0;
+  bool commentTouchFling = false;
 
   bool showKeyboard = false;
   int keyFocus = 0;
