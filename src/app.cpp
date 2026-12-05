@@ -7000,6 +7000,10 @@ void render(App& app) {
     std::string ck = std::to_string(static_cast<int>(app.page)) + "|" +
                      std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
                      std::to_string(static_cast<int>(app.zone)) + "|" + nowClockString();
+    if (app.page == Page::Search) {
+      ck += "|s" + std::to_string(app.searchTab) + "|" + app.query + "|" +
+            std::to_string(static_cast<int>(searchCardsRef(app).size()));
+    }
     if (ck != chromeKey) {
       drawRail(app);
       drawAppBar(app);
