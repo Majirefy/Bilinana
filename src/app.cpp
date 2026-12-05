@@ -4707,6 +4707,122 @@ bool touchOpenAt(App& app, const TouchList& list, int sx, int sy, int startScrol
   return true;
 }
 
+int dynFeedMaxScroll(App& app) {
+  int top = PANEL + APPBAR_H + 18;
+  int h = 10;
+  for (const auto& d : app.dyns) h += dynCardHeight(app, d) + 10;
+  return std::max(0, h - (BOTTOM - top - 10));
+}
+
+int dynCommentMaxScroll(App& app) {
+  int h = 8;
+  int textW = dynCommentTextW();
+  for (const auto& cm : app.dynComments)
+    h += commentHeight(app.canvas, cm, textW, cm.expanded);
+  return std::max(0, h - dynCommentViewH());
+}
+
+bool handleDynamicTouch(App& app, InputState& in) {
+  int x = in.touchX, y = in.touchY;
+  if (app.dynShowImage) {
+    app.dynShowImage = false;
+    app.dirty = true;
+    return true;
+  }
+  const int top = PANEL + APPBAR_H + 18;
+  const int leftX = CONTENT_X, leftW = 430;
+  const int rightX = leftX + leftW + 14;
+  const int rightW = W - rightX - 16;
+  const int cTop = top + 52;
+  const int cBottom = BOTTOM - 8;
+  if (app.touchDragActive && (app.touchListKind == 5 || app.touchListKind == 6)) {
+    int* scroll = app.touchListKind == 5 ? &app.dynScroll : &app.dynCommentScroll;
+    int maxScroll = app.touchListKind == 5 ? dynFeedMaxScroll(app) : dynCommentMaxScroll(app);
+    if (in.touchReleased) {
+      int dy = y - app.touchDragStartY;
+      bool moved = app.touchDragMoved || std::abs(dy) > 6;
+      app.touchDragActive = false;
+      app.touchDragMoved = false;
+      if (moved) {
+        *scroll = clampInt(app.touchDragStartScroll - static_cast<int>(std::lround(dy * 1.35)),
+                           0, maxScroll);
+        double dt = std::max(0.016, app.now - app.touchDragLastAt);
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+        app.touchScrollFling = std::abs(app.touchScrollVel) > 120.0;
+      } else if (app.touchListKind == 5) {
+        int yy = top + 10 - app.dynScroll;
+        for (int i = 0; i < (int)app.dyns.size(); ++i) {
+          int h = dynCardHeight(app, app.dyns[i]);
+          if (y >= yy && y <= yy + h) {
+            selectDynamic(app, i, false);
+            ensureDynVisible(app);
+            break;
+          }
+          yy += h + 10;
+        }
+      } else {
+        int textW = dynCommentTextW();
+        int yy = 8 - app.dynCommentScroll;
+        for (int i = 0; i < (int)app.dynComments.size(); ++i) {
+          int h = commentHeight(app.canvas, app.dynComments[i], textW,
+                                app.dynComments[i].expanded);
+          if (y >= top + 52 + yy && y <= top + 52 + yy + h) {
+            app.dynCommentCursor = i;
+            if (app.dynComments[i].replies > 0) toggleDynCommentReplies(app, i);
+            break;
+          }
+          yy += h;
+        }
+      }
+      app.dirty = true;
+      return true;
+    }
+    if (in.touchDown) {
+      int dy = y - app.touchDragStartY;
+      double dt = app.now - app.touchDragLastAt;
+      if (dt > 0.001) {
+        app.touchScrollVel = std::clamp(-static_cast<double>(y - app.touchDragLastY) * 1.35 / dt,
+                                        -3000.0, 3000.0);
+      }
+      app.touchDragLastY = y;
+      app.touchDragLastAt = app.now;
+      if (std::abs(dy) > 6) app.touchDragMoved = true;
+      if (app.touchDragMoved) {
+        *scroll = clampInt(app.touchDragStartScroll - static_cast<int>(std::lround(dy * 1.35)),
+                           0, maxScroll);
+        app.dirty = true;
+      }
+      return true;
+    }
+    return true;
+  }
+  if (!in.touchPressed && !in.touchDown) return false;
+  int kind = 0;
+  int* scroll = nullptr;
+  if (x >= leftX && x <= leftX + leftW && y >= top && y <= cBottom) {
+    kind = 5;
+    scroll = &app.dynScroll;
+  } else if (x >= rightX && x <= rightX + rightW && y >= cTop && y <= cBottom) {
+    kind = 6;
+    scroll = &app.dynCommentScroll;
+  }
+  if (!kind) return false;
+  int sx = in.touchStartValid ? in.touchStartX : x;
+  int sy = in.touchStartValid ? in.touchStartY : y;
+  app.touchDragActive = true;
+  app.touchDragMoved = false;
+  app.touchDragStartX = sx;
+  app.touchDragStartY = sy;
+  app.touchDragStartScroll = *scroll;
+  app.touchDragLastY = sy;
+  app.touchDragLastAt = app.now;
+  app.touchScrollVel = 0;
+  app.touchScrollFling = false;
+  app.touchListKind = kind;
+  return true;
+}
+
 bool handleTouch(App& app, InputState& in) {
   int x = in.touchX, y = in.touchY;
   if (app.showAbout) {
@@ -5136,6 +5252,9 @@ bool handleTouch(App& app, InputState& in) {
     return false;
   }
 
+  if (app.page == Page::Dynamic) {
+    return handleDynamicTouch(app, in);
+  }
   if (app.page == Page::Dynamic) {
     if (app.dynShowImage) {
       app.dynShowImage = false;
@@ -6600,8 +6719,20 @@ void tick(App& app, double dt) {
     app.bodyScroll = maxScroll > 0 ? (app.bodyScroll + 8) % (maxScroll + 1) : 0;
     app.dirty = true;
   }
-  // Video-grid swipe inertia: keep scrolling after release, then decay.
-  if (app.touchScrollFling && !app.touchDragActive) {
+  // Dynamic feed/comment inertia (separate from the fixed grid TouchList).
+  if (app.touchScrollFling && !app.touchDragActive && app.page == Page::Dynamic &&
+      (app.touchListKind == 5 || app.touchListKind == 6)) {
+    int* scroll = app.touchListKind == 5 ? &app.dynScroll : &app.dynCommentScroll;
+    int maxScroll = app.touchListKind == 5 ? dynFeedMaxScroll(app) : dynCommentMaxScroll(app);
+    int before = *scroll;
+    *scroll = clampInt(*scroll + (int)std::lround(app.touchScrollVel * dt), 0, maxScroll);
+    app.touchScrollVel *= std::exp(-5.0 * dt);
+    if (*scroll != before) app.dirty = true;
+    if (*scroll <= 0 || *scroll >= maxScroll || std::abs(app.touchScrollVel) < 40.0) {
+      app.touchScrollVel = 0;
+      app.touchScrollFling = false;
+    }
+  } else if (app.touchScrollFling && !app.touchDragActive) {
     TouchList list;
     if (!touchListFor(app, app.touchListKind, list)) {
       app.touchScrollFling = false;

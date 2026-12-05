@@ -532,6 +532,12 @@ bool BananaDrm::presentUI(const void* pixels, int pitch, int w, int h, bool incl
 
 bool BananaDrm::presentVideo(mpv_render_context* rc) {
   if (!rc || !eglDpy_) return false;
+  // The bottom GL compositor makes its context current; video rendering must
+  // explicitly return to the top context before libmpv's GL callback.
+  if (!eglMakeCurrent((EGLDisplay)eglDpy_, (EGLSurface)eglSurf_, (EGLSurface)eglSurf_,
+                      (EGLContext)eglCtx_)) {
+    return false;
+  }
   if (duo::bananaMpvRender(rc, (int)top_.w, (int)top_.h) != 0) return false;
   if (!eglSwapBuffers((EGLDisplay)eglDpy_, (EGLSurface)eglSurf_)) return false;
   struct gbm_bo* bo = gbm_surface_lock_front_buffer((struct gbm_surface*)gbmSurf_);
