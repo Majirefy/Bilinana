@@ -3040,11 +3040,7 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
       for (int i = 0; i < static_cast<int>(rec.size()); ++i) {
         int iy = view.y + 6 + i * 82 - app.rightScroll;
         if (iy + 82 < view.y || iy > view.y + view.h) continue;
-        SDL_Rect rowRect{panel.x + 18, iy - 4, panel.w - 36, 78};
-        if (i == app.rightCursor) {
-          c.roundRect(rowRect, 12, theme::SURFACE2);
-          c.roundRectOutline(rowRect, 12, 2, theme::ACCENT);
-        }
+        // Recommendations are touch-scroll/tap only; no keyboard cursor highlight.
         SDL_Rect cov{panel.x + 16, iy, 116, 66};
         drawCardCover(app, cov, rec[i], false);
         c.paragraph(rec[i].title, panel.x + 144, iy + 2, panel.w - 164, 24, theme::TEXT, 17, 2);
