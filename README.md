@@ -1,9 +1,15 @@
-# BiliRGDSPlus
+# Bilinana
+
+> Store line: **v1.0.0** (frozen 2026-12-05). Branch/version rules and the
+> BananaOS Store package are documented in [store/README.md](store/README.md).
+> Run `store/package.sh` to build `dist/Bilinana-1.0.0-aarch64.zip`.
+
+
 
 **Anbernic RG DS Plus 上的原生 B 站双屏客户端**：上屏放视频/封面预览，下屏放完整的浏览、搜索、播放控制与评论。
 不是 Android 套壳，也不是单窗口拉伸，而是直接基于 **Wayland + SDL2 离屏画布 + wl_shm 双 surface** 写的 C++17 原生应用。
 
-当前版本：**0.9.28**
+当前版本：**1.0.0**
 
 每张图为上下屏对照：上方是 1024×768 上屏，下方是 1024×768 下屏。
 

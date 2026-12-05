@@ -9,3 +9,8 @@
 *.new
 *.dSYM/
 .DS_Store
+
+# Store release inputs/outputs
+/store/runtime/
+/dist/
+store/*.log
