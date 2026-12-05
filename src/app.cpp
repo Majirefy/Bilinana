@@ -1046,7 +1046,7 @@ std::vector<SDL_Rect> hotChipRects(App& app) {
   return out;
 }
 
-void drawSearch(App& app) {
+void drawSearchChrome(App& app) {
   Canvas& c = app.canvas;
   SDL_Rect box{CONTENT_X, PANEL + APPBAR_H + 18, CONTENT_W, 62};
   c.roundRect(box, 31, theme::SURFACE2);
@@ -1057,7 +1057,78 @@ void drawSearch(App& app) {
                  app.query.empty() ? theme::TEXT_FAINT : theme::TEXT, 22);
   c.textRight("Y", box.x + box.w - 24, box.y + 19, theme::TEXT_FAINT, 18);
   if (app.zone == Zone::SearchBox) focusRing(c, box, 31);
+  if (!app.searchDone) return;
 
+  static const char* tabs[] = {"视频", "UP主", "番剧影视", "直播"};
+  const int ty = PANEL + APPBAR_H + 92;
+  const int tw = (CONTENT_W - 12) / 4;
+  for (int i = 0; i < 4; ++i) {
+    SDL_Rect r{CONTENT_X + i * (tw + 4), ty, tw, 38};
+    bool on = app.searchTab == i;
+    c.roundRect(r, 12, on ? theme::SURFACE3 : theme::SURFACE);
+    if (on) c.roundRectOutline(r, 12, 1, theme::ACCENT);
+    c.textCenter(tabs[i], r.x + r.w / 2, r.y + 9, on ? theme::ACCENT : theme::TEXT_DIM, 18);
+  }
+  const auto& list = searchCardsRef(app);
+  c.text("搜索结果 · " + std::to_string(list.size()), CONTENT_X, ty + 50,
+         theme::TEXT_DIM, 18);
+}
+
+static SDL_Texture* searchCardsTexture(App& app) {
+  Canvas& c = app.canvas;
+  const auto& list = searchCardsRef(app);
+  if (list.empty()) {
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
+  }
+  static SDL_Texture* strip = nullptr;
+  static int stripW = 0, stripH = 0;
+  static std::string stripKey;
+  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  int contentH = rows * (CARD_H + GAP_Y) + 12;
+  int sw = CONTENT_W + 12;
+  std::string key = "search|" + std::to_string(app.searchTab) + "|" +
+                    std::to_string(app.searchResultFocus) + "|" +
+                    std::to_string(static_cast<int>(app.zone));
+  for (const auto& card : list) {
+    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
+           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
+           "|" + card.face + "|" + card.desc;
+    if (!card.cover.empty() &&
+        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
+  }
+  if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
+    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
+    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
+    if (strip) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), strip);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        int row = i / COLS, col = i % COLS;
+        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * (CARD_H + GAP_Y),
+                 app.zone == Zone::SearchResults && app.searchResultFocus == i);
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
+      stripW = sw;
+      stripH = contentH;
+      stripKey = key;
+    }
+  }
+  return strip;
+}
+
+void drawSearch(App& app) {
+  Canvas& c = app.canvas;
+  drawSearchChrome(app);
   if (!app.searchDone) {
     int y = PANEL + APPBAR_H + 96;
     c.text("热门搜索", CONTENT_X, y, theme::TEXT_DIM, 19);
@@ -1080,24 +1151,11 @@ void drawSearch(App& app) {
     return;
   }
 
-  static const char* tabs[] = {"视频", "UP主", "番剧影视", "直播"};
-  const int ty = PANEL + APPBAR_H + 92;
-  const int tw = (CONTENT_W - 12) / 4;
-  for (int i = 0; i < 4; ++i) {
-    SDL_Rect r{CONTENT_X + i * (tw + 4), ty, tw, 38};
-    bool on = app.searchTab == i;
-    c.roundRect(r, 12, on ? theme::SURFACE3 : theme::SURFACE);
-    if (on) c.roundRectOutline(r, 12, 1, theme::ACCENT);
-    c.textCenter(tabs[i], r.x + r.w / 2, r.y + 9, on ? theme::ACCENT : theme::TEXT_DIM, 18);
-  }
-
   const auto& list = searchCardsRef(app);
   const bool loading = searchActiveLoading(app);
   const bool error = searchActiveError(app);
   const std::string err = app.searchTab == 0 ? app.searchErr : app.searchOtherErr[app.searchTab - 1];
-  const int afterTabs = ty + 50;
-  c.text("搜索结果 · " + std::to_string(list.size()), CONTENT_X, afterTabs,
-         theme::TEXT_DIM, 18);
+  const int afterTabs = PANEL + APPBAR_H + 92 + 50;
   if (loading && list.empty()) {
     c.textCenter("正在搜索…", W / 2, afterTabs + 120, theme::TEXT_DIM, 24);
     return;
@@ -1110,13 +1168,20 @@ void drawSearch(App& app) {
     return;
   }
   int gridTop = afterTabs + 36;
+  SDL_Texture* strip = searchCardsTexture(app);
+  int stripW = CONTENT_W + 12;
+  int stripH = 0;
+  if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, gridTop - 6, W - RAIL_W, BOTTOM - gridTop + 6});
-  for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-    int row = i / COLS, col = i % COLS;
-    int x = CONTENT_X + col * (CARD_W + GAP_X);
-    int yy = gridTop - app.searchResultScroll + row * (CARD_H + GAP_Y);
-    if (yy + CARD_H < gridTop || yy > BOTTOM) continue;
-    drawCard(app, list[i], x, yy, app.zone == Zone::SearchResults && app.searchResultFocus == i);
+  if (strip) {
+    int viewH = BOTTOM - gridTop;
+    int srcY = std::clamp(app.searchResultScroll, 0, std::max(0, stripH - 1));
+    int h = std::min(viewH, stripH - srcY);
+    if (h > 0) {
+      SDL_Rect src{0, srcY, stripW, h};
+      SDL_Rect dst{CONTENT_X - 6, gridTop - 6, stripW, h};
+      SDL_RenderCopy(c.renderer(), strip, &src, &dst);
+    }
   }
   c.clearClip();
   if (list.empty() && !loading) {
@@ -6929,7 +6994,8 @@ void render(App& app) {
   double pt2 = fq::nowSeconds();
 
   if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) &&
-      (app.page == Page::Home || app.page == Page::History || app.page == Page::Favorites)) {
+      (app.page == Page::Home || app.page == Page::History || app.page == Page::Favorites ||
+       (app.page == Page::Search && app.searchDone))) {
     static std::string chromeKey;
     std::string ck = std::to_string(static_cast<int>(app.page)) + "|" +
                      std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
@@ -6938,6 +7004,7 @@ void render(App& app) {
       drawRail(app);
       drawAppBar(app);
       if (app.page == Page::Home) drawHomeTabs(app);
+      if (app.page == Page::Search) drawSearchChrome(app);
       drawBrowseModeBar(app);
       readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
       chromeKey = ck;
@@ -6950,13 +7017,17 @@ void render(App& app) {
       feedCardsTexture(app, app.historyCards, app.histFocus, "history");
     else if (app.page == Page::Favorites)
       feedCardsTexture(app, app.favCards, app.favFocus, "favorites");
+    else if (app.page == Page::Search && app.searchDone)
+      searchCardsTexture(app);
   }
   const bool glesPage = app.page == Page::Home || app.page == Page::History ||
-                        app.page == Page::Favorites;
+                        app.page == Page::Favorites ||
+                        (app.page == Page::Search && app.searchDone);
   const bool glesLoading = app.page == Page::History ? app.historyLoadingMore
                           : app.page == Page::Favorites ? app.favLoadingMore
+                          : app.page == Page::Search ? searchActiveLoading(app)
                           : app.feedLoadingMore[app.homeTab];
-  const bool glesOverlay = app.toastOn() || glesLoading;
+  const bool glesOverlay = app.toastOn() || glesLoading || app.showKeyboard;
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
       glesPage && !glesOverlay && app.glesChromeLayer.valid() &&
@@ -7005,12 +7076,17 @@ void render(App& app) {
   drawToast(app);
   if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && glesPage &&
       !glesOverlay && app.glesChromeLayer.valid() && app.glesCardsLayer.valid()) {
-    // GL coordinates are relative to the 1024x768 bottom panel; HOME_TOP is
-    // a canvas coordinate (PANEL + ...).
-    int cy = HOME_TOP - 6 - PANEL;
-    int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - app.gridScroll);
+    // GL coordinates are relative to the 1024x768 bottom panel; the grid tops
+    // are canvas coordinates (PANEL + ...).
+    int gridTop = app.page == Page::Search ? SEARCH_GRID_TOP : HOME_TOP;
+    int scroll = app.page == Page::Search ? app.searchResultScroll
+                 : app.page == Page::History ? app.histScroll
+                 : app.page == Page::Favorites ? app.favScroll
+                 : app.gridScroll;
+    int cy = gridTop - 6 - PANEL;
+    int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
     app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
-                               app.glesCardsLayer.w, ch, app.gridScroll);
+                               app.glesCardsLayer.w, ch, scroll);
     if (app.glesTopLayer.valid()) app.plat.presentTopGles(app.glesTopLayer);
   }
   if (getenv("BILIRGDS_DUMP_LAYERS")) {

@@ -97,3 +97,21 @@ rail/app bar/mode bar for those pages. Home, History and Favourites share the bo
 compositor; Search and the Settings/profile pages still use the software path.
 
 Steady-state GPU scroll remains ~56fps / 16.9ms.
+
+## Phase 2.4 — Search results
+
+Search results now use their own card strip (`searchCardsTexture`) and a search chrome
+layer (search box, result tabs and count). `BILIRGDS_GLES_COMPOSITE` covers:
+Home, History, Favourites and Search results; Search only composites when a query has
+returned a non-empty result list, and falls back to software while loading/error/keyboard
+or empty.
+
+On device the search layer built at 884×1881 and the first composite frame logged:
+
+```text
+bottom gles ... chrome=1024x768 cards=884x1881 scroll=0
+top gles ... ok=1
+```
+
+The first layer-build frame is intentionally slow (CPU paints the strip once); subsequent
+scroll frames use the GPU texture offset.
