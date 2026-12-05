@@ -411,8 +411,7 @@ SDL_Texture* pgcAvatarTexture(App& app) {
 
 void drawSettingsTop(App& app) {
   Canvas& c = app.canvas;
-  c.rect(SDL_Rect{0, 0, W, PANEL}, theme::BG);
-  c.gradientV(SDL_Rect{0, 0, W, PANEL}, theme::BG, theme::SURFACE);
+  c.rect(SDL_Rect{0, 0, W, PANEL}, theme::SURFACE);
   c.circle(310, PANEL / 2, 190, theme::SURFACE2);
   if (SDL_Texture* tex = c.image(app.paths.assets + "/icon-300.png", "settings-top-icon", 300))
     c.drawImage(tex, SDL_Rect{160, PANEL / 2 - 150, 300, 300});
@@ -844,7 +843,7 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
     int kw = h.first == "D-PAD" ? 22 : std::max(30, c.measure(h.first, 15) + 16);
     return kw + 8 + c.measure(h.second, 17) + 26;
   };
-  const int hintTop = MODE_Y + (MODE_H - c.lineHeight(17)) / 2;
+  const int hintTop = MODE_Y + (MODE_H - c.lineHeight(17)) / 2 + 3;
   auto drawHint = [&](const std::pair<std::string, std::string>& h, int x) {
     int kw = 0;
     if (h.first == "D-PAD") {
@@ -869,7 +868,8 @@ void drawModeBar(App& app, const std::vector<std::pair<std::string, std::string>
   if (split > 0 && rx < x + 24) rx = x + 24;
   for (int i = split; i < static_cast<int>(hints.size()); ++i) rx = drawHint(hints[i], rx);
 
-  c.textRight(right, W - PAD, MODE_Y + (MODE_H - c.lineHeight(16)) / 2, theme::TEXT_FAINT, 16);
+  c.textRight(right, W - PAD, MODE_Y + (MODE_H - c.lineHeight(16)) / 2 + 3,
+              theme::TEXT_FAINT, 16);
 }
 
 // ---------------------------------------------------------------- 卡片
