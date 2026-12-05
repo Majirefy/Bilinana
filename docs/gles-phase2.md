@@ -69,3 +69,22 @@ scheduling; the CPU no longer redraws the bottom UI during scrolling.
 
 Known gaps: only Home is composited; dynamic overlays and focus/tab changes still need
 layer rebuilds; the top layer is captured from the software top cache when it changes.
+
+## Phase 2.2 — Home layer invalidation
+
+`homeCardsTexture()` is now a separate builder. In composite mode it runs every frame
+outside the software-skip branch, so focus/tab/data/cover changes rebuild the cards layer
+while pure scrolling still only changes the GL texture offset. Empty tabs clear the
+layer instead of keeping a stale one. Chrome has its own key (tab/rail/zone/clock).
+
+Continuous GPU scroll remains stable at:
+
+```text
+fps 56.0
+frame 16.9ms
+render 5.7ms
+present 10.9ms
+```
+
+The first frames after a layer rebuild are slower (the CPU paints the strip once), which
+is expected and outside the steady-state scroll path.

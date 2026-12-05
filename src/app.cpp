@@ -935,25 +935,13 @@ void drawHomeTabs(App& app) {
 
 }
 
-void drawHome(App& app) {
+static SDL_Texture* homeCardsTexture(App& app) {
   Canvas& c = app.canvas;
-  drawHomeTabs(app);
-
   const auto& list = app.homeCards[app.homeTab];
   if (list.empty()) {
-    if (app.homeLoading[app.homeTab]) {
-      c.textCenter("正在加载…", W / 2, HOME_TOP + 120, theme::TEXT_DIM, 24);
-    } else if (app.homeError[app.homeTab]) {
-      c.textCenter("加载失败", W / 2, HOME_TOP + 96, theme::TEXT, 26);
-      c.paragraph(app.homeErr[app.homeTab], CONTENT_X + 120, HOME_TOP + 140, CONTENT_W - 240, 28,
-                  theme::TEXT_FAINT, 19, 2);
-      c.textCenter("按 A 重试", W / 2, HOME_TOP + 220, theme::ACCENT, 21);
-    }
-    return;
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
   }
-  // Cache the whole card strip. During a swipe only this texture is offset;
-  // redrawing 9-12 cards (textures, text, pink focus ring) costs ~37 ms on the
-  // RK3568, while blitting the cached strip costs a couple of ms.
   static SDL_Texture* strip = nullptr;
   static int stripW = 0, stripH = 0;
   static std::string stripKey;
@@ -998,14 +986,38 @@ void drawHome(App& app) {
       stripKey = key;
     }
   }
+  return strip;
+}
+
+
+void drawHome(App& app) {
+  Canvas& c = app.canvas;
+  drawHomeTabs(app);
+
+  const auto& list = app.homeCards[app.homeTab];
+  if (list.empty()) {
+    if (app.homeLoading[app.homeTab]) {
+      c.textCenter("正在加载…", W / 2, HOME_TOP + 120, theme::TEXT_DIM, 24);
+    } else if (app.homeError[app.homeTab]) {
+      c.textCenter("加载失败", W / 2, HOME_TOP + 96, theme::TEXT, 26);
+      c.paragraph(app.homeErr[app.homeTab], CONTENT_X + 120, HOME_TOP + 140, CONTENT_W - 240, 28,
+                  theme::TEXT_FAINT, 19, 2);
+      c.textCenter("按 A 重试", W / 2, HOME_TOP + 220, theme::ACCENT, 21);
+    }
+    return;
+  }
+  SDL_Texture* strip = homeCardsTexture(app);
+  int stripW = CONTENT_W + 12;
+  int stripH = 0;
+  if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
   if (strip) {
     int viewH = BOTTOM - HOME_TOP;
     int srcY = std::clamp(app.gridScroll, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
-      SDL_Rect src{0, srcY, sw, h};
-      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, sw, h};
+      SDL_Rect src{0, srcY, stripW, h};
+      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, stripW, h};
       SDL_RenderCopy(c.renderer(), strip, &src, &dst);
     }
   }
@@ -6871,6 +6883,9 @@ void render(App& app) {
     }
   }
 
+  if (getenv("BILIRGDS_GLES_COMPOSITE") && app.page == Page::Home) {
+    homeCardsTexture(app);  // rebuild the card layer on focus/tab/data changes
+  }
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
       app.page == Page::Home && app.glesChromeLayer.valid() && app.glesCardsLayer.valid();
