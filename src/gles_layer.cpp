@@ -22,6 +22,7 @@ bool readTextureLayer(fq::Canvas& c, SDL_Texture* tex, int w, int h, GlesLayer& 
   }
   SDL_SetRenderTarget(c.renderer(), prev);
   if (!ok) { out.rgba.clear(); return false; }
+  ++out.version;
   // SDL's packed RGBA8888 is 0xRRGGBBAA; on little-endian the bytes come back
   // as A,B,G,R. Normalize to byte-order RGBA for GL upload.
   for (size_t i = 0; i < tmp.size(); i += 4) {
@@ -42,6 +43,7 @@ bool readCanvasLayer(fq::Canvas& c, const SDL_Rect& r, GlesLayer& out) {
   bool ok = SDL_RenderReadPixels(c.renderer(), &r, SDL_PIXELFORMAT_RGBA8888,
                                  tmp.data(), r.w * 4) == 0;
   if (!ok) { out.rgba.clear(); return false; }
+  ++out.version;
   for (size_t i = 0; i < tmp.size(); i += 4) {
     out.rgba[i + 0] = tmp[i + 3];
     out.rgba[i + 1] = tmp[i + 2];

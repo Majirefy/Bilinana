@@ -14,6 +14,8 @@
 
 #include "core.h"
 
+namespace duo { struct GlesLayer; }
+
 namespace fq {
 
 // ---------------------------------------------------------------- 屏幕
@@ -105,6 +107,10 @@ class Platform {
   ~Platform();
 
   bool init(const std::string& appName, const ScreenInfo& screen);
+  // Experimental hybrid compositor: present the bottom panel from cached RGBA
+  // layers. Calling this suppresses the software bottom blit for this frame.
+  void presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
+                         int cardsX, int cardsY, int cardsW, int cardsH, int scrollY);
   // 打印 /dev/input 下所有 event 设备的名称与能力（诊断触摸屏用）
   static void dumpInputs();
   // 监听触摸屏 N 秒，把原始事件打出来（诊断"点下去发了什么"）
@@ -149,6 +155,7 @@ class Platform {
   bool inited_ = false;
   bool frameDropped_ = false;
   bool videoActive_ = false;
+  bool glesBottomActive_ = false;
 #ifdef BANANA
   BananaDrm drm_;
 #endif

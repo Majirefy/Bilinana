@@ -1,4 +1,5 @@
 #include "platform.h"
+#include "gles_layer.h"
 
 #include <fcntl.h>
 #include <linux/input.h>
@@ -308,7 +309,21 @@ void Platform::setTopVisible(bool v) {
 #endif
 }
 
+void Platform::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
+                                 int cardsX, int cardsY, int cardsW, int cardsH, int scrollY) {
+#ifdef BANANA
+  if (headless_) return;
+  if (drm_.presentBottomGles(chrome, cards, cardsX, cardsY, cardsW, cardsH, scrollY)) {
+    glesBottomActive_ = true;
+  }
+#else
+  (void)chrome; (void)cards; (void)cardsX; (void)cardsY; (void)cardsW; (void)cardsH;
+  (void)scrollY;
+#endif
+}
+
 void Platform::begin() {
+  glesBottomActive_ = false;
   SDL_SetRenderTarget(renderer_, canvas_);
   SDL_RenderSetViewport(renderer_, nullptr);
   SDL_RenderSetClipRect(renderer_, nullptr);
@@ -344,7 +359,7 @@ void Platform::end() {
 #ifdef BANANA
   if (!headless_) {
     if (!drm_.presentUI(surface_->pixels, surface_->pitch, screen_.canvasW, screen_.canvasH,
-                        !drm_.videoActive())) {
+                        !drm_.videoActive(), !glesBottomActive_)) {
       logWarn("banana presentUI failed");
     }
   }

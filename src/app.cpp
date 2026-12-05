@@ -990,7 +990,7 @@ void drawHome(App& app) {
       }
       SDL_SetRenderTarget(c.renderer(), prev);
       SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
-      if (getenv("BILIRGDS_GLES_LAYERS")) {
+      if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))) {
         readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
       }
       stripW = sw;
@@ -6842,7 +6842,7 @@ void render(App& app) {
       drawTop(app);
       drawAppBar(app);
       c.endCache();
-      if (getenv("BILIRGDS_GLES_LAYERS") && c.cacheTexture()) {
+      if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) && c.cacheTexture()) {
         readTextureLayer(c, c.cacheTexture(), W, PANEL + APPBAR_H, app.glesTopLayer);
       }
       topKey = key;
@@ -6851,7 +6851,7 @@ void render(App& app) {
   }
   double pt2 = fq::nowSeconds();
 
-  if (getenv("BILIRGDS_GLES_LAYERS") && app.page == Page::Home) {
+  if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) && app.page == Page::Home) {
     static std::string chromeKey;
     std::string ck = std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
                      std::to_string(static_cast<int>(app.zone)) + "|" + nowClockString();
@@ -6865,7 +6865,12 @@ void render(App& app) {
     }
   }
 
-  if (app.page == Page::Live) {
+  const bool glesSkipSoftware =
+      getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
+      app.page == Page::Home && app.glesChromeLayer.valid() && app.glesCardsLayer.valid();
+  if (glesSkipSoftware) {
+    // Bottom is already composed from the cached GL layers below.
+  } else if (app.page == Page::Live) {
     drawLiveBottom(app);
   } else if (app.page == Page::Player) {
     drawPlayer(app);
@@ -6905,6 +6910,15 @@ void render(App& app) {
   if (app.showLogin) drawLogin(app);
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
+  if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && app.page == Page::Home &&
+      app.glesChromeLayer.valid() && app.glesCardsLayer.valid()) {
+    // GL coordinates are relative to the 1024x768 bottom panel; HOME_TOP is
+    // a canvas coordinate (PANEL + ...).
+    int cy = HOME_TOP - 6 - PANEL;
+    int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - app.gridScroll);
+    app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
+                               app.glesCardsLayer.w, ch, app.gridScroll);
+  }
   if (getenv("BILIRGDS_DUMP_LAYERS")) {
     static bool dumped = false;
     if (!dumped && app.glesTopLayer.valid() && app.glesCardsLayer.valid() &&

@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 struct mpv_render_context;
+namespace duo { struct GlesLayer; }
 
 class BananaDrm {
  public:
@@ -12,10 +13,14 @@ class BananaDrm {
   bool ok() const { return fd_ >= 0; }
 
   // pixels: whole 1024x1536 canvas (top half then bottom half), XRGB/ARGB 32bpp
-  bool presentUI(const void* pixels, int pitch, int w, int h, bool includeTop);
+  bool presentUI(const void* pixels, int pitch, int w, int h, bool includeTop,
+                 bool includeBottom = true);
   bool presentVideo(mpv_render_context* rc);
   // Experimental Phase 0: draw a test pattern on the bottom panel through EGL/GBM.
   bool probeBottomGL(int seconds);
+  // Experimental Phase 2: compose chrome + card layers on the bottom GPU.
+  bool presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
+                         int cardsX, int cardsY, int cardsW, int cardsH, int scrollY);
   void setVideoActive(bool on) { videoActive_ = on; }
   bool videoActive() const { return videoActive_; }
 
@@ -51,4 +56,10 @@ class BananaDrm {
   void* eglSurfBottom_ = nullptr;
   void* boPrev_ = nullptr;
   uint32_t fbPrev_ = 0;
+  uint32_t fbBottomPrev_ = 0;
+  void* boBottomPrev_ = nullptr;
+  unsigned glProgram_ = 0;
+  unsigned glTex_[2] = {0, 0};
+  uint64_t glTexVersion_[2] = {0, 0};
+  bool glBottomReady_ = false;
 };

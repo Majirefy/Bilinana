@@ -15,6 +15,7 @@ struct GlesLayer {
   int h = 0;
   std::vector<uint8_t> rgba;
   std::string name;
+  uint64_t version = 0;
   bool valid() const { return w > 0 && h > 0 && rgba.size() == static_cast<size_t>(w) * h * 4; }
 };
 
