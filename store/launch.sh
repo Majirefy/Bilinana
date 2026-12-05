@@ -16,6 +16,8 @@ export BILIRGDS_ROOT="$SELF_DIR"
 export BILIRGDS_DATA="$SELF_DIR/data"
 export BILIRGDS_CACHE="$SELF_DIR/cache"
 export BILIRGDS_SOFT_DECODE=1
+export BILIRGDS_GLES_COMPOSITE=1
+export BILIRGDS_GLES_SKIP_SOFTWARE=1
 export FONTCONFIG_FILE="$SELF_DIR/fonts.conf"
 export LD_LIBRARY_PATH="$SELF_DIR/lib/mpv:$SELF_DIR/lib/ass:$SELF_DIR/lib/stubs:${LD_LIBRARY_PATH:-}"
 exec "$SELF_DIR/bin/bilinana" "$@" >> "$SELF_DIR/bilinana.log" 2>&1

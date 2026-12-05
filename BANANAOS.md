@@ -1,6 +1,6 @@
 # Bilinana on BananaOS
 
-Bilinana 1.0.0 is a native dual-screen Bilibili client for **BananaOS 0.6.0 / RG DS Plus**.
+Bilinana 1.1.0 is a native dual-screen Bilibili client for **BananaOS 0.6.0 / RG DS Plus**.
 The Store package is in [`store/`](store/README.md); this file documents the platform build
 and runtime contract.
 
@@ -12,8 +12,9 @@ over both DSI panels directly:
 - `src/banana_drm.{h,cpp}` finds the two panels, creates DRM dumb buffers for the UI and an
   EGL/GBM surface for video, then page-flips each panel.
 - Top panel: EGL/GBM + libmpv's OpenGL ES render API.
-- Bottom panel: SDL software rendering into a 1024×1536 canvas, split into the two panels
-  and copied into the bottom dumb buffer.
+- Bottom panel: a 1024×1536 software canvas feeds cached RGBA layers; a dedicated EGL/GBM
+  surface composites top/cards/chrome/comment/progress layers on the GPU. If layers are
+  unavailable it falls back to the original dumb-buffer software path.
 - `src/platform.cpp` uses the `BANANA` backend, `retrogame_joypad` evdev mapping, shared
   touch reading and `BILIRGDS_NO_PANELS=1` for headless screenshots.
 
@@ -27,7 +28,7 @@ There is no Wayland compositor in the app path on BananaOS. Do not build the ups
 ```text
 core.cpp http.cpp platform.cpp banana_drm.cpp ui.cpp ui_kit.cpp mock.cpp app.cpp
 danmaku.cpp main.cpp bili_api.cpp qrcodegen.cpp data.cpp playurl.cpp video.cpp
-volume.cpp ime.cpp quality.cpp live.cpp
+volume.cpp ime.cpp quality.cpp live.cpp gles_layer.cpp
 ```
 
 Tested toolchain: Zig 0.17.1, target `aarch64-linux-gnu.2.41`, glibc 2.41. Headers:
@@ -74,9 +75,11 @@ Bilinana/
 ```
 
 `store/launch.sh` sets `BILIRGDS_ROOT`, `BILIRGDS_DATA`, `BILIRGDS_CACHE`,
-`BILIRGDS_SOFT_DECODE=1`, `FONTCONFIG_FILE` and `LD_LIBRARY_PATH` relative to its own
-directory. `fonts.conf` uses `assets/fonts` and `cache/fontconfig`, so the app works from
-any install path.
+`BILIRGDS_SOFT_DECODE=1`, `BILIRGDS_GLES_COMPOSITE=1`,
+`BILIRGDS_GLES_SKIP_SOFTWARE=1`, `FONTCONFIG_FILE` and `LD_LIBRARY_PATH` relative to its
+own directory. The GPU flags are the 1.1 default; the software path remains available if
+EGL/layers fail. `fonts.conf` uses `assets/fonts` and `cache/fontconfig`, so the app works
+from any install path.
 
 ## Hardware decoding
 

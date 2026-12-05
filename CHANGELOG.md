@@ -1,12 +1,35 @@
 # Changelog
 
+## 1.1.0 — 2026-12-05
+
+GPU-composited UI and dual-screen polish on top of 1.0.0.
+
+### Performance
+
+- Added an EGL/GBM GLES compositor for the bottom panel.
+- Cache top preview, cards, chrome, player comments and progress as RGBA layers;
+  scrolling is a texture offset instead of a full software redraw.
+- Batched the top/bottom DRM page flips.
+- Home continuous scroll: ~56fps / 16.9ms (was ~30fps software).
+- Player comment scroll: ~56fps; progress is a separate overlay.
+- Full software fallback remains.
+
+### Fixes and UX
+
+- Fixed top-panel flicker when opening comments during playback.
+- Fixed top preview corner bleed.
+- Added touch scrolling/inertia for Dynamic feed/comments, parts and related lists.
+- Parts/related are touch-only; removed ineffective SELECT hints/actions.
+- Aligned parts/related/comment focus frames and inset comment timestamps.
+- Settings B now leaves the page directly; page changes invalidate GPU layers.
+- Toast/load-more are composited as an overlay instead of dropping back to software.
+
+### Other
+
+- Version/docs/Store catalog updated for 1.1.0.
+- Store/Ports launcher enables the GPU UI path by default.
+
 ## 1.0.0 — 2026-12-05
 
-First frozen Store release for BananaOS on the RG DS Plus.
-
-- Dual-screen Bilibili client: top video/info, bottom feed/search/comments/settings.
-- DASH audio, ASS danmaku, login, history, favourites, search and live browsing.
-- Touch: drag/inertia lists, comment scrolling, expandable replies, load-more.
-- Cached top preview, card strip and app bar for smooth software-rendered scrolling.
-- Store-ready package: self-contained assets, libmpv, ASS/fontconfig libs, relative
-  font paths, data/cache kept across updates.
+First Store-ready BananaOS release: dual-screen DRM/KMS UI, libmpv playback, danmaku,
+QR login, comments, history/favourites, live and Store packaging.
