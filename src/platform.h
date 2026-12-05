@@ -111,6 +111,7 @@ class Platform {
   // layers. Calling this suppresses the software bottom blit for this frame.
   void presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
                          int cardsX, int cardsY, int cardsW, int cardsH, int scrollY);
+  void presentTopGles(const duo::GlesLayer& top);
   // 打印 /dev/input 下所有 event 设备的名称与能力（诊断触摸屏用）
   static void dumpInputs();
   // 监听触摸屏 N 秒，把原始事件打出来（诊断"点下去发了什么"）
@@ -156,6 +157,7 @@ class Platform {
   bool frameDropped_ = false;
   bool videoActive_ = false;
   bool glesBottomActive_ = false;
+  bool glesTopActive_ = false;
 #ifdef BANANA
   BananaDrm drm_;
 #endif

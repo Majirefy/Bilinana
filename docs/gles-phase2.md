@@ -44,3 +44,28 @@ move the top preview to GL) before expecting 60fps.
   clean layer rebuild;
 - overlays (toast/loading) are not in the GL layer yet;
 - top preview still goes through the software canvas.
+
+## Phase 2.1 — batched flips + top GL
+
+- Page flips are issued for both panels without waiting, then `waitFlips()` drains both
+  DRM events once. DRM event buffers are parsed by `drm_event.length`; counting by
+  `sizeof(drm_event)` was wrong and caused 100ms waits.
+- The top preview layer is also uploaded and drawn through the top EGL surface, so the
+  software top blit is skipped in composite mode.
+- `BILIRGDS_GLES_DEMO_SCROLL=1` continuously scrolls the GPU card texture for measurement.
+
+Continuous-scroll benchmark on the RG DS Plus:
+
+```text
+fps 56.0
+frame 16.9ms
+render 5.6ms
+present 11.0ms
+scroll cycles 0..470
+```
+
+The remaining ~4fps is mostly the single vblank/page-flip cadence and occasional
+scheduling; the CPU no longer redraws the bottom UI during scrolling.
+
+Known gaps: only Home is composited; dynamic overlays and focus/tab changes still need
+layer rebuilds; the top layer is captured from the software top cache when it changes.

@@ -6242,6 +6242,12 @@ long readMemAvailableMB() {
 
 void tick(App& app, double dt) {
   if (app.page == Page::Live) tickLive(app);
+  if (getenv("BILIRGDS_GLES_DEMO_SCROLL") && app.page == Page::Home &&
+      app.glesCardsLayer.valid()) {
+    int maxScroll = std::max(0, app.glesCardsLayer.h - (BOTTOM - HOME_TOP));
+    app.gridScroll = maxScroll > 0 ? (app.gridScroll + 12) % (maxScroll + 1) : 0;
+    app.dirty = true;
+  }
   // Video-grid swipe inertia: keep scrolling after release, then decay.
   if (app.touchScrollFling && !app.touchDragActive) {
     TouchList list;
@@ -6918,6 +6924,7 @@ void render(App& app) {
     int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - app.gridScroll);
     app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
                                app.glesCardsLayer.w, ch, app.gridScroll);
+    if (app.glesTopLayer.valid()) app.plat.presentTopGles(app.glesTopLayer);
   }
   if (getenv("BILIRGDS_DUMP_LAYERS")) {
     static bool dumped = false;

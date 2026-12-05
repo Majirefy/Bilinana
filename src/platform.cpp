@@ -313,7 +313,7 @@ void Platform::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLa
                                  int cardsX, int cardsY, int cardsW, int cardsH, int scrollY) {
 #ifdef BANANA
   if (headless_) return;
-  if (drm_.presentBottomGles(chrome, cards, cardsX, cardsY, cardsW, cardsH, scrollY)) {
+  if (drm_.presentBottomGles(chrome, cards, cardsX, cardsY, cardsW, cardsH, scrollY, false)) {
     glesBottomActive_ = true;
   }
 #else
@@ -322,8 +322,18 @@ void Platform::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLa
 #endif
 }
 
+void Platform::presentTopGles(const duo::GlesLayer& top) {
+#ifdef BANANA
+  if (headless_) return;
+  if (drm_.presentTopGles(top, false)) glesTopActive_ = true;
+#else
+  (void)top;
+#endif
+}
+
 void Platform::begin() {
   glesBottomActive_ = false;
+  glesTopActive_ = false;
   SDL_SetRenderTarget(renderer_, canvas_);
   SDL_RenderSetViewport(renderer_, nullptr);
   SDL_RenderSetClipRect(renderer_, nullptr);
@@ -358,10 +368,20 @@ void Platform::end() {
 
 #ifdef BANANA
   if (!headless_) {
-    if (!drm_.presentUI(surface_->pixels, surface_->pitch, screen_.canvasW, screen_.canvasH,
-                        !drm_.videoActive(), !glesBottomActive_)) {
-      logWarn("banana presentUI failed");
+    bool includeTop = !drm_.videoActive() && !glesTopActive_;
+    bool includeBottom = !glesBottomActive_;
+    int flips = 0;
+    if (includeTop || includeBottom) {
+      if (!drm_.presentUI(surface_->pixels, surface_->pitch, screen_.canvasW, screen_.canvasH,
+                          includeTop, includeBottom, false)) {
+        logWarn("banana presentUI failed");
+      }
+      if (includeTop) ++flips;
+      if (includeBottom) ++flips;
     }
+    if (glesTopActive_) ++flips;
+    if (glesBottomActive_) ++flips;
+    if (flips > 0 && !drm_.waitFlips(flips)) logWarn("banana: batched flip wait failed");
   }
   return;
 #endif

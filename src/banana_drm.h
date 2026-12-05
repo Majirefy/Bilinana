@@ -14,13 +14,16 @@ class BananaDrm {
 
   // pixels: whole 1024x1536 canvas (top half then bottom half), XRGB/ARGB 32bpp
   bool presentUI(const void* pixels, int pitch, int w, int h, bool includeTop,
-                 bool includeBottom = true);
+                 bool includeBottom = true, bool wait = true);
   bool presentVideo(mpv_render_context* rc);
   // Experimental Phase 0: draw a test pattern on the bottom panel through EGL/GBM.
   bool probeBottomGL(int seconds);
   // Experimental Phase 2: compose chrome + card layers on the bottom GPU.
   bool presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesLayer& cards,
-                         int cardsX, int cardsY, int cardsW, int cardsH, int scrollY);
+                         int cardsX, int cardsY, int cardsW, int cardsH, int scrollY,
+                         bool wait = true);
+  bool presentTopGles(const duo::GlesLayer& top, bool wait = true);
+  bool waitFlips(int count);
   void setVideoActive(bool on) { videoActive_ = on; }
   bool videoActive() const { return videoActive_; }
 
@@ -36,7 +39,7 @@ class BananaDrm {
   bool findPanels(int w, int h);
   bool makeBuffers(Panel& p);
   bool setMode(Panel& p, int idx);
-  bool flip(Panel& p, uint32_t fb);
+  bool flip(Panel& p, uint32_t fb, bool wait = true);
   bool waitFlip();
   void freeDumb(Panel& p);
   bool initEgl();
@@ -62,4 +65,10 @@ class BananaDrm {
   unsigned glTex_[2] = {0, 0};
   uint64_t glTexVersion_[2] = {0, 0};
   bool glBottomReady_ = false;
+  unsigned glTopProgram_ = 0;
+  unsigned glTopTex_ = 0;
+  uint64_t glTopTexVersion_ = 0;
+  bool glTopReady_ = false;
+  uint32_t fbTopGlesPrev_ = 0;
+  void* boTopGlesPrev_ = nullptr;
 };
