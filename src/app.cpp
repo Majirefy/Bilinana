@@ -4816,8 +4816,6 @@ bool handleDynamicTouch(App& app, InputState& in) {
     scroll = &app.dynCommentScroll;
   }
   if (!kind) return false;
-  fq::logInfo("dyn touch press x=%d y=%d kind=%d feedMax=%d commentMax=%d", x, y, kind,
-              dynFeedMaxScroll(app), dynCommentMaxScroll(app));
   int sx = in.touchStartValid ? in.touchStartX : x;
   int sy = in.touchStartValid ? in.touchStartY : y;
   app.touchDragActive = true;
