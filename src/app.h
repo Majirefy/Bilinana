@@ -346,6 +346,7 @@ struct App {
 
   double now = 0;
   double lastFrame = 0;
+  uint64_t inputSeq = 0;
   bool dirty = true;
   std::string toast;
   double toastUntil = 0;

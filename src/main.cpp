@@ -308,6 +308,7 @@ int main(int argc, char** argv) {
     const bool inputNow = in.anyAction() || std::fabs(in.axisX) > 0.01f ||
                           std::fabs(in.axisY) > 0.01f;
     if (hadInput) {
+      if (inputNow) ++app.inputSeq;
       handleInput(app, in);
     }
     // 播放中把下屏重绘降到约 12fps，把 CPU 让给 4K 解码；进度条仍会走。

@@ -7015,6 +7015,24 @@ void render(App& app) {
     }
   }
 
+  const bool glesFullPage = app.page == Page::Settings || app.page == Page::Profile;
+  if (getenv("BILIRGDS_GLES_COMPOSITE") && glesFullPage) {
+    static std::string fullKey;
+    std::string fk = std::to_string(static_cast<int>(app.page)) + "|" +
+                     std::to_string(app.inputSeq) + "|" + std::to_string(app.rail) + "|" +
+                     std::to_string(static_cast<int>(app.zone)) + "|" +
+                     std::to_string(app.settingsRow) + "|" + std::to_string(app.profileRow) +
+                     "|" + nowClockString();
+    if (fk != fullKey) {
+      drawRail(app);
+      drawAppBar(app);
+      if (app.page == Page::Settings) drawSettings(app); else drawProfile(app);
+      drawBrowseModeBar(app);
+      readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
+      fullKey = fk;
+    }
+  }
+
   if (getenv("BILIRGDS_GLES_COMPOSITE")) {
     if (app.page == Page::Home) homeCardsTexture(app);
     else if (app.page == Page::History)
@@ -7026,16 +7044,17 @@ void render(App& app) {
   }
   const bool glesPage = app.page == Page::Home || app.page == Page::History ||
                         app.page == Page::Favorites ||
-                        (app.page == Page::Search && app.searchDone);
+                        (app.page == Page::Search && app.searchDone) || glesFullPage;
   const bool glesLoading = app.page == Page::History ? app.historyLoadingMore
                           : app.page == Page::Favorites ? app.favLoadingMore
                           : app.page == Page::Search ? searchActiveLoading(app)
                           : app.feedLoadingMore[app.homeTab];
-  const bool glesOverlay = app.toastOn() || glesLoading || app.showKeyboard;
+  const bool glesOverlay = app.toastOn() || glesLoading || app.showKeyboard ||
+                           app.showLogin || app.showAbout;
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
       glesPage && !glesOverlay && app.glesChromeLayer.valid() &&
-      app.glesCardsLayer.valid();
+      (glesFullPage || app.glesCardsLayer.valid());
   if (glesSkipSoftware) {
     // Bottom is already composed from the cached GL layers below.
   } else if (app.page == Page::Live) {
@@ -7082,15 +7101,20 @@ void render(App& app) {
       !glesOverlay && app.glesChromeLayer.valid() && app.glesCardsLayer.valid()) {
     // GL coordinates are relative to the 1024x768 bottom panel; the grid tops
     // are canvas coordinates (PANEL + ...).
-    int gridTop = app.page == Page::Search ? SEARCH_GRID_TOP : HOME_TOP;
-    int scroll = app.page == Page::Search ? app.searchResultScroll
-                 : app.page == Page::History ? app.histScroll
-                 : app.page == Page::Favorites ? app.favScroll
-                 : app.gridScroll;
-    int cy = gridTop - 6 - PANEL;
-    int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
-    app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
-                               app.glesCardsLayer.w, ch, scroll);
+    if (glesFullPage) {
+      GlesLayer noCards;
+      app.plat.presentBottomGles(app.glesChromeLayer, noCards, 0, 0, 0, 0, 0);
+    } else {
+      int gridTop = app.page == Page::Search ? SEARCH_GRID_TOP : HOME_TOP;
+      int scroll = app.page == Page::Search ? app.searchResultScroll
+                   : app.page == Page::History ? app.histScroll
+                   : app.page == Page::Favorites ? app.favScroll
+                   : app.gridScroll;
+      int cy = gridTop - 6 - PANEL;
+      int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
+      app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
+                                 app.glesCardsLayer.w, ch, scroll);
+    }
     if (app.glesTopLayer.valid()) app.plat.presentTopGles(app.glesTopLayer);
   }
   if (getenv("BILIRGDS_DUMP_LAYERS")) {

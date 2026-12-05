@@ -115,3 +115,20 @@ top gles ... ok=1
 
 The first layer-build frame is intentionally slow (CPU paints the strip once); subsequent
 scroll frames use the GPU texture offset.
+
+## Phase 2.5 — Settings and Profile full-page layers
+
+Settings and Profile are static pages, so the whole bottom panel is captured as one full
+page layer and blitted by GL. The layer is invalidated by `inputSeq` (any input), page,
+rail/zone, selected row and clock. Login/keyboard/about overlays fall back to software.
+
+Recorded frames on Settings:
+
+```text
+render 3.7–4.0ms
+present 12.6–16.3ms
+frame ~17.7ms
+```
+
+The low FPS number in the log is expected when the app is idle: no new frames are drawn
+until input; the important steady-state frame cost is ~17.7ms.
