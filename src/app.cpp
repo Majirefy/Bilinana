@@ -3259,6 +3259,44 @@ static SDL_Texture* playerProgressLayerTexture(App& app) {
   return tex;
 }
 
+static SDL_Texture* toastLayerTexture(App& app, bool loading) {
+  Canvas& c = app.canvas;
+  static SDL_Texture* tex = nullptr;
+  static std::string key;
+  std::string nk = (app.toastOn() ? app.toast : "") + "|" + (loading ? "1" : "0");
+  if (!tex) tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                                    SDL_TEXTUREACCESS_TARGET, 1024, 768);
+  if (!tex) return nullptr;
+  if (nk != key) {
+    SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+    SDL_RenderSetClipRect(c.renderer(), nullptr);
+    SDL_SetRenderTarget(c.renderer(), tex);
+    SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(c.renderer(), 0, 0, 0, 0);
+    SDL_RenderClear(c.renderer());
+    SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+    if (app.toastOn()) {
+      int tw = c.measure(app.toast, 20) + 44;
+      int x = (W - tw) / 2;
+      int y = MODE_Y - 66;
+      c.roundRect(SDL_Rect{x, y, tw, 46}, 23, theme::SURFACE3);
+      c.roundRectOutline(SDL_Rect{x, y, tw, 46}, 23, 1, theme::LINE);
+      c.textCenter(app.toast, W / 2, y + 10, theme::TEXT, 20);
+    }
+    if (loading) {
+      SDL_Rect pill{W / 2 - 70, BOTTOM - 46, 140, 34};
+      c.roundRect(pill, 17, theme::withAlpha(theme::BG, 220));
+      c.textCenter("加载更多…", W / 2, pill.y + 8, theme::TEXT_DIM, 17);
+    }
+    SDL_SetRenderTarget(c.renderer(), prev);
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+      readTextureLayer(c, tex, 1024, 768, app.glesOverlayLayer);
+    key = nk;
+  }
+  return tex;
+}
+
 // ---------------------------------------------------------------- 浮层
 void drawQuality(App& app) {
   Canvas& c = app.canvas;
@@ -6548,6 +6586,13 @@ void tick(App& app, double dt) {
     app.gridScroll = maxScroll > 0 ? (app.gridScroll + 12) % (maxScroll + 1) : 0;
     app.dirty = true;
   }
+  if (getenv("BILIRGDS_GLES_DEMO_TOAST") && app.page == Page::Home) {
+    static double nextToast = 0;
+    if (app.now >= nextToast) {
+      app.notify("GPU 合成提示测试", 1.2);
+      nextToast = app.now + 2.0;
+    }
+  }
   if (getenv("BILIRGDS_GLES_DEMO_COMMENT") && app.page == Page::Player &&
       app.rightTab == RT_COMMENTS && app.glesCardsLayer.valid()) {
     int viewH = 684 - 82 - 52;
@@ -7246,11 +7291,19 @@ void render(App& app) {
                           : app.page == Page::Search ? searchActiveLoading(app)
                           : app.page == Page::Player ? false
                           : app.feedLoadingMore[app.homeTab];
-  const bool glesOverlay = app.toastOn() || glesLoading || app.showKeyboard ||
-                           app.showLogin || app.showAbout || app.showQuality;
+  const bool glesBlocking = app.showKeyboard || app.showLogin || app.showAbout ||
+                            app.showQuality ||
+                            (app.page == Page::Player && app.toastOn());
+  const bool glesTransient = app.toastOn() || glesLoading;
+  if (glesTransient && app.page != Page::Player) {
+    bool loadingPill = glesLoading && app.page != Page::Search;
+    toastLayerTexture(app, loadingPill);
+  } else if (app.page != Page::Player) {
+    app.glesOverlayLayer = GlesLayer{};
+  }
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
-      glesPage && !glesOverlay && app.glesChromeLayer.valid() &&
+      glesPage && !glesBlocking && app.glesChromeLayer.valid() &&
       (glesFullPage || app.glesCardsLayer.valid());
   if (glesSkipSoftware) {
     // Bottom is already composed from the cached GL layers below.
@@ -7295,13 +7348,14 @@ void render(App& app) {
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
   if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && glesPage &&
-      !glesOverlay && app.glesChromeLayer.valid() &&
+      !glesBlocking && app.glesChromeLayer.valid() &&
       (glesFullPage || app.glesCardsLayer.valid())) {
     // GL coordinates are relative to the 1024x768 bottom panel; the grid tops
     // are canvas coordinates (PANEL + ...).
     if (glesFullPage) {
       GlesLayer noCards;
-      app.plat.presentBottomGles(app.glesChromeLayer, noCards, 0, 0, 0, 0, 0);
+      app.plat.presentBottomGles(app.glesChromeLayer, noCards, 0, 0, 0, 0, 0,
+                                 &app.glesOverlayLayer);
     } else if (glesPlayer) {
       app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, 0, 90, 1024, 560,
                                  app.bodyScroll, &app.glesOverlayLayer);
@@ -7314,7 +7368,8 @@ void render(App& app) {
       int cy = gridTop - 6 - PANEL;
       int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
       app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
-                                 app.glesCardsLayer.w, ch, scroll);
+                                 app.glesCardsLayer.w, ch, scroll,
+                                 &app.glesOverlayLayer);
     }
     if (app.glesTopLayer.valid()) app.plat.presentTopGles(app.glesTopLayer);
   }
