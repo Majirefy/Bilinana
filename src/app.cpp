@@ -1126,16 +1126,75 @@ void drawSearch(App& app) {
 }
 
 // ---------------------------------------------------------------- 历史 / 收藏
+static SDL_Texture* feedCardsTexture(App& app, const std::vector<Card>& list, int focus,
+                                    const char* tag) {
+  Canvas& c = app.canvas;
+  if (list.empty()) {
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
+  }
+  static SDL_Texture* strip = nullptr;
+  static int stripW = 0, stripH = 0;
+  static std::string stripKey;
+  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  int contentH = rows * (CARD_H + GAP_Y) + 12;
+  int sw = CONTENT_W + 12;
+  std::string key = std::string(tag) + "|" + std::to_string(focus) + "|" +
+                    std::to_string(static_cast<int>(app.zone));
+  for (const auto& card : list) {
+    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
+           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
+           "|" + card.face + "|" + card.desc;
+    if (!card.cover.empty() &&
+        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
+  }
+  if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
+    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
+    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
+    if (strip) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), strip);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        int row = i / COLS, col = i % COLS;
+        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * (CARD_H + GAP_Y),
+                 app.zone == Zone::Grid && focus == i);
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
+      stripW = sw;
+      stripH = contentH;
+      stripKey = key;
+    }
+  }
+  return strip;
+}
+
 void drawFeedPage(App& app, const std::vector<Card>& list, int focus, int scroll,
                   const std::string& emptyMsg) {
   Canvas& c = app.canvas;
+  const char* tag = app.page == Page::History ? "history" : "favorites";
+  SDL_Texture* strip = feedCardsTexture(app, list, focus, tag);
+  int stripW = CONTENT_W + 12;
+  int stripH = 0;
+  if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
-  for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-    int row = i / COLS, col = i % COLS;
-    int x = CONTENT_X + col * (CARD_W + GAP_X);
-    int y = HOME_TOP - scroll + row * (CARD_H + GAP_Y);
-    if (y + CARD_H < HOME_TOP || y > BOTTOM) continue;
-    drawCard(app, list[i], x, y, app.zone == Zone::Grid && focus == i);
+  if (strip) {
+    int viewH = BOTTOM - HOME_TOP;
+    int srcY = std::clamp(scroll, 0, std::max(0, stripH - 1));
+    int h = std::min(viewH, stripH - srcY);
+    if (h > 0) {
+      SDL_Rect src{0, srcY, stripW, h};
+      SDL_Rect dst{CONTENT_X - 6, HOME_TOP - 6, stripW, h};
+      SDL_RenderCopy(c.renderer(), strip, &src, &dst);
+    }
   }
   bool more = app.page == Page::History ? app.historyLoadingMore : app.favLoadingMore;
   if (more) {
@@ -6869,27 +6928,38 @@ void render(App& app) {
   }
   double pt2 = fq::nowSeconds();
 
-  if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) && app.page == Page::Home) {
+  if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE")) &&
+      (app.page == Page::Home || app.page == Page::History || app.page == Page::Favorites)) {
     static std::string chromeKey;
-    std::string ck = std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
+    std::string ck = std::to_string(static_cast<int>(app.page)) + "|" +
+                     std::to_string(app.homeTab) + "|" + std::to_string(app.rail) + "|" +
                      std::to_string(static_cast<int>(app.zone)) + "|" + nowClockString();
     if (ck != chromeKey) {
       drawRail(app);
       drawAppBar(app);
-      drawHomeTabs(app);
+      if (app.page == Page::Home) drawHomeTabs(app);
       drawBrowseModeBar(app);
       readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
       chromeKey = ck;
     }
   }
 
-  if (getenv("BILIRGDS_GLES_COMPOSITE") && app.page == Page::Home) {
-    homeCardsTexture(app);  // rebuild the card layer on focus/tab/data changes
+  if (getenv("BILIRGDS_GLES_COMPOSITE")) {
+    if (app.page == Page::Home) homeCardsTexture(app);
+    else if (app.page == Page::History)
+      feedCardsTexture(app, app.historyCards, app.histFocus, "history");
+    else if (app.page == Page::Favorites)
+      feedCardsTexture(app, app.favCards, app.favFocus, "favorites");
   }
-  const bool glesOverlay = app.toastOn() || app.feedLoadingMore[app.homeTab];
+  const bool glesPage = app.page == Page::Home || app.page == Page::History ||
+                        app.page == Page::Favorites;
+  const bool glesLoading = app.page == Page::History ? app.historyLoadingMore
+                          : app.page == Page::Favorites ? app.favLoadingMore
+                          : app.feedLoadingMore[app.homeTab];
+  const bool glesOverlay = app.toastOn() || glesLoading;
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
-      app.page == Page::Home && !glesOverlay && app.glesChromeLayer.valid() &&
+      glesPage && !glesOverlay && app.glesChromeLayer.valid() &&
       app.glesCardsLayer.valid();
   if (glesSkipSoftware) {
     // Bottom is already composed from the cached GL layers below.
@@ -6933,9 +7003,8 @@ void render(App& app) {
   if (app.showLogin) drawLogin(app);
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
-  if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && app.page == Page::Home &&
-      !app.toastOn() && !app.feedLoadingMore[app.homeTab] && app.glesChromeLayer.valid() &&
-      app.glesCardsLayer.valid()) {
+  if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && glesPage &&
+      !glesOverlay && app.glesChromeLayer.valid() && app.glesCardsLayer.valid()) {
     // GL coordinates are relative to the 1024x768 bottom panel; HOME_TOP is
     // a canvas coordinate (PANEL + ...).
     int cy = HOME_TOP - 6 - PANEL;

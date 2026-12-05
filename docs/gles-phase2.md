@@ -88,3 +88,12 @@ present 10.9ms
 
 The first frames after a layer rebuild are slower (the CPU paints the strip once), which
 is expected and outside the steady-state scroll path.
+
+## Phase 2.3 — History and Favourites
+
+The same card-strip layer is now used by History and Favourites:
+`feedCardsTexture()` builds one strip for the active page, and the chrome layer captures
+rail/app bar/mode bar for those pages. Home, History and Favourites share the bottom GPU
+compositor; Search and the Settings/profile pages still use the software path.
+
+Steady-state GPU scroll remains ~56fps / 16.9ms.
