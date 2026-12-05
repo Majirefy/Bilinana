@@ -6886,9 +6886,11 @@ void render(App& app) {
   if (getenv("BILIRGDS_GLES_COMPOSITE") && app.page == Page::Home) {
     homeCardsTexture(app);  // rebuild the card layer on focus/tab/data changes
   }
+  const bool glesOverlay = app.toastOn() || app.feedLoadingMore[app.homeTab];
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
-      app.page == Page::Home && app.glesChromeLayer.valid() && app.glesCardsLayer.valid();
+      app.page == Page::Home && !glesOverlay && app.glesChromeLayer.valid() &&
+      app.glesCardsLayer.valid();
   if (glesSkipSoftware) {
     // Bottom is already composed from the cached GL layers below.
   } else if (app.page == Page::Live) {
@@ -6932,7 +6934,8 @@ void render(App& app) {
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
   if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && app.page == Page::Home &&
-      app.glesChromeLayer.valid() && app.glesCardsLayer.valid()) {
+      !app.toastOn() && !app.feedLoadingMore[app.homeTab] && app.glesChromeLayer.valid() &&
+      app.glesCardsLayer.valid()) {
     // GL coordinates are relative to the 1024x768 bottom panel; HOME_TOP is
     // a canvas coordinate (PANEL + ...).
     int cy = HOME_TOP - 6 - PANEL;
