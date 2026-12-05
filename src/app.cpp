@@ -2780,7 +2780,7 @@ void drawDynamicPage(App& app) {
   }
 }
 
-void drawPlayer(App& app) {
+void drawPlayer(App& app, bool skipComments = false) {
   Canvas& c = app.canvas;
   c.rect(SDL_Rect{0, PANEL, W, PANEL}, theme::BG);
 
@@ -2936,6 +2936,7 @@ void drawPlayer(App& app) {
   } else {
     c.setClip(view);
     if (app.rightTab == RT_COMMENTS) {
+    if (!skipComments) {
       int ry = view.y + 8 - app.bodyScroll;
       int textW = panel.w - 94;
       if (app.detail.loading || app.tabCommentsLoading) {
@@ -3025,7 +3026,8 @@ void drawPlayer(App& app) {
           ry += h;
         }
       }
-    } else if (app.rightTab == RT_RELATED) {
+      }
+  } else if (app.rightTab == RT_RELATED) {
       const auto& rec = app.detail.related;
       if (app.detail.loading || app.tabRelatedLoading) {
         c.text("正在加载推荐…", panel.x + 16, view.y + 8, theme::TEXT_FAINT, 18);
@@ -3093,6 +3095,119 @@ void drawPlayer(App& app) {
                {"L1/R1", "右栏"}, {"SELECT", selHint},
                {"L2/R2", "楼中楼翻页"}},
               "", 4);
+}
+
+static SDL_Texture* playerCommentLayerTexture(App& app) {
+  Canvas& c = app.canvas;
+  const auto& comments = app.detail.comments;
+  if (comments.empty()) {
+    app.glesCardsLayer = GlesLayer{};
+    return nullptr;
+  }
+  const int panelX = 476, panelW = 528;
+  const int textW = panelW - 94;
+  int totalH = 8;
+  std::string key = std::to_string((int)app.zone) + "|" + std::to_string(app.commentCursor);
+  for (int i = 0; i < (int)comments.size(); ++i) {
+    const Comment& cm = comments[i];
+    int h = commentHeight(c, cm, textW, cm.expanded);
+    totalH += h;
+    key += "|" + cm.user + "|" + cm.text + "|" + std::to_string(cm.like) +
+           "|" + std::to_string(cm.expanded) + "|" + std::to_string(cm.subPage);
+    for (const auto& sub : cm.children) key += "|" + sub.user + "|" + sub.text;
+    if (totalH > 4096) break;
+  }
+  totalH = std::min(totalH, 4096);
+  static SDL_Texture* tex = nullptr;
+  static int texH = 0;
+  static std::string texKey;
+  if (!tex || key != texKey || totalH != texH) {
+    if (tex) { SDL_DestroyTexture(tex); tex = nullptr; }
+    tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                            SDL_TEXTUREACCESS_TARGET, 1024, totalH);
+    if (tex) {
+      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+      SDL_RenderSetClipRect(c.renderer(), nullptr);
+      SDL_SetRenderTarget(c.renderer(), tex);
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+      SDL_SetRenderDrawColor(c.renderer(), 0, 0, 0, 0);
+      SDL_RenderClear(c.renderer());
+      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+      int ry = 8;
+      for (int i = 0; i < (int)comments.size(); ++i) {
+        const Comment& cm = comments[i];
+        int lines = commentLines(c, cm.text, textW, &cm.emotes);
+        int h = commentHeight(c, cm, textW, cm.expanded);
+        if (ry + h > totalH) break;
+        bool sel = i == app.commentCursor;
+        SDL_Rect row{panelX + 18, ry - 4, panelW - 32, h - 4};
+        if (sel) {
+          c.roundRect(row, 12, theme::SURFACE2);
+          c.roundRectOutline(row, 12, 2, theme::ACCENT);
+        }
+        SDL_Rect av{panelX + 26, ry + 10, 40, 40};
+        if (SDL_Texture* face = commentAvatar(app, cm.avatar, 40)) {
+          c.drawImageCover(face, av);
+        } else {
+          c.circle(av.x + 20, av.y + 20, 20, hsv(i * 67 + 20, 0.4f, 0.5f));
+          c.textCenter(cm.user.empty() ? "?" : std::string(1, cm.user[0]), av.x + 20,
+                       av.y + 10, theme::TEXT, 17);
+        }
+        int nx = panelX + 78;
+        c.text(cm.user, nx, ry + 4, theme::TEXT_DIM, 16);
+        if (cm.level > 0) {
+          int nw = c.measure(cm.user, 16);
+          std::string lv = "Lv" + std::to_string(cm.level);
+          int lw = c.measure(lv, 11) + 10;
+          SDL_Rect lb{nx + nw + 8, ry + 4, lw, 18};
+          c.roundRect(lb, 5, theme::withAlpha(theme::ACCENT, 55));
+          c.textCenter(lv, lb.x + lb.w / 2, lb.y + 1, theme::ACCENT, 11);
+        }
+        if (!cm.time.empty())
+          c.textRight(cm.time, panelX + panelW - 18, ry + 4, theme::TEXT_FAINT, 14);
+        drawRichText(app, cm.text, cm.emotes, nx, ry + 32, textW, 26, 18, theme::TEXT, 1000);
+        std::string foot = "赞 " + fmtCount(cm.like);
+        if (cm.replies > 0) {
+          foot += "   ·   回复 " + fmtCount(cm.replies);
+          foot += cm.expanded ? "   收起 ‹" : "   展开 ›";
+        }
+        c.text(foot, nx, ry + 32 + lines * 26 + 4, theme::TEXT_FAINT, 15);
+        if (cm.expanded) {
+          int cy = ry + 32 + lines * 26 + 30;
+          if (cm.children.empty() && cm.subLoading)
+            c.text("正在加载回复…", nx + 10, cy, theme::TEXT_FAINT, 15);
+          int pageStart = cm.subPage * kSubPageSize;
+          int pageEnd = std::min((int)cm.children.size(), pageStart + kSubPageSize);
+          for (int si = pageStart; si < pageEnd; ++si) {
+            const Comment& sub = cm.children[si];
+            int sl = commentLines(c, sub.text, textW - 42, &sub.emotes);
+            if (SDL_Texture* sf = commentAvatar(app, sub.avatar, 24))
+              c.drawImageCover(sf, SDL_Rect{nx + 6, cy + 2, 24, 24});
+            else
+              c.circle(nx + 18, cy + 14, 12, hsv(i * 31 + 90, 0.35f, 0.45f));
+            c.text(sub.user, nx + 38, cy - 2, theme::TEXT_DIM, 14);
+            if (sub.level > 0) {
+              int sw = c.measure(sub.user, 14);
+              c.text("Lv" + std::to_string(sub.level), nx + 44 + sw, cy - 1, theme::ACCENT, 11);
+            }
+            drawRichText(app, sub.text, sub.emotes, nx + 38, cy + 18, textW - 42, 22, 15,
+                         theme::TEXT, 1000);
+            c.text("赞 " + fmtCount(sub.like), nx + 38, cy + 18 + sl * 22 - 4,
+                   theme::TEXT_FAINT, 12);
+            cy += 12 + sl * 22 + 38;
+          }
+        }
+        ry += h;
+      }
+      SDL_SetRenderTarget(c.renderer(), prev);
+      SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+        readTextureLayer(c, tex, 1024, totalH, app.glesCardsLayer);
+      texH = totalH;
+      texKey = key;
+    }
+  }
+  return tex;
 }
 
 // ---------------------------------------------------------------- 浮层
@@ -6384,6 +6499,13 @@ void tick(App& app, double dt) {
     app.gridScroll = maxScroll > 0 ? (app.gridScroll + 12) % (maxScroll + 1) : 0;
     app.dirty = true;
   }
+  if (getenv("BILIRGDS_GLES_DEMO_COMMENT") && app.page == Page::Player &&
+      app.rightTab == RT_COMMENTS && app.glesCardsLayer.valid()) {
+    int viewH = 684 - 82 - 52;
+    int maxScroll = std::max(0, app.glesCardsLayer.h - viewH);
+    app.bodyScroll = maxScroll > 0 ? (app.bodyScroll + 8) % (maxScroll + 1) : 0;
+    app.dirty = true;
+  }
   // Video-grid swipe inertia: keep scrolling after release, then decay.
   if (app.touchScrollFling && !app.touchDragActive) {
     TouchList list;
@@ -7038,6 +7160,26 @@ void render(App& app) {
     }
   }
 
+  const bool glesPlayer = getenv("BILIRGDS_GLES_COMPOSITE") && app.page == Page::Player &&
+                          app.rightTab == RT_COMMENTS && !app.detail.comments.empty() &&
+                          !app.detail.loading && !app.tabCommentsLoading;
+  if (glesPlayer) {
+    static std::string playerChromeKey;
+    std::string pk = std::to_string(app.inputSeq) + "|" + std::to_string((int)app.pos) +
+                     "|" + std::to_string((int)app.dur) + "|" + (app.playing ? "1" : "0") +
+                     "|" + std::to_string(app.rightTab) + "|" + std::to_string((int)app.zone) +
+                     "|" + std::to_string(app.playerSettingRow) + "|" +
+                     std::to_string(app.quality) + "|" + std::to_string(app.volume) +
+                     "|" + (app.showStats ? "1" : "0") + "|" + (app.danmaku ? "1" : "0") +
+                     "|" + nowClockString();
+    if (pk != playerChromeKey) {
+      drawPlayer(app, true);
+      readCanvasLayer(c, SDL_Rect{0, PANEL, W, PANEL}, app.glesChromeLayer);
+      playerChromeKey = pk;
+    }
+    playerCommentLayerTexture(app);
+  }
+
   if (getenv("BILIRGDS_GLES_COMPOSITE")) {
     if (app.page == Page::Home) homeCardsTexture(app);
     else if (app.page == Page::History)
@@ -7049,13 +7191,14 @@ void render(App& app) {
   }
   const bool glesPage = app.page == Page::Home || app.page == Page::History ||
                         app.page == Page::Favorites ||
-                        (app.page == Page::Search && app.searchDone) || glesFullPage;
+                        (app.page == Page::Search && app.searchDone) || glesFullPage || glesPlayer;
   const bool glesLoading = app.page == Page::History ? app.historyLoadingMore
                           : app.page == Page::Favorites ? app.favLoadingMore
                           : app.page == Page::Search ? searchActiveLoading(app)
+                          : app.page == Page::Player ? false
                           : app.feedLoadingMore[app.homeTab];
   const bool glesOverlay = app.toastOn() || glesLoading || app.showKeyboard ||
-                           app.showLogin || app.showAbout;
+                           app.showLogin || app.showAbout || app.showQuality;
   const bool glesSkipSoftware =
       getenv("BILIRGDS_GLES_SKIP_SOFTWARE") && getenv("BILIRGDS_GLES_COMPOSITE") &&
       glesPage && !glesOverlay && app.glesChromeLayer.valid() &&
@@ -7110,6 +7253,9 @@ void render(App& app) {
     if (glesFullPage) {
       GlesLayer noCards;
       app.plat.presentBottomGles(app.glesChromeLayer, noCards, 0, 0, 0, 0, 0);
+    } else if (glesPlayer) {
+      app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, 0, 90, 1024, 560,
+                                 app.bodyScroll);
     } else {
       int gridTop = app.page == Page::Search ? SEARCH_GRID_TOP : HOME_TOP;
       int scroll = app.page == Page::Search ? app.searchResultScroll

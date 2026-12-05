@@ -340,6 +340,8 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
   };
   quad(glTex_[0], 0, 0, (int)bottom_.w, (int)bottom_.h, 0, 0, 1, 1);
   if (cards.valid()) {
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     int maxH = (int)bottom_.h - cardsY;
     if (cardsH > maxH) cardsH = maxH;
     if (cardsH > cards.h - scrollY) cardsH = cards.h - scrollY;
@@ -348,6 +350,7 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
       float v1 = (float)(scrollY + cardsH) / cards.h;
       quad(glTex_[1], cardsX, cardsY, cardsW, cardsH, 0, v0, 1, v1);
     }
+    glDisable(GL_BLEND);
   }
   glDisableVertexAttribArray(pos);
   glDisableVertexAttribArray(uv);
