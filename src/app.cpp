@@ -3093,13 +3093,14 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
   }
 
   const char* selHint = app.rightTab == RT_ABOUT ? "操作/关注"
-                        : (app.rightTab == RT_COMMENTS ? "展开评论"
-                        : (app.rightTab == RT_PARTS ? "切分P" : "播放视频"));
-  drawModeBar(app,
-              {{"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
-               {"L1/R1", "右栏"}, {"SELECT", selHint},
-               {"L2/R2", "楼中楼翻页"}},
-              "", 4);
+                        : (app.rightTab == RT_COMMENTS ? "展开评论" : "播放视频");
+  std::vector<std::pair<std::string, std::string>> hints = {
+      {"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
+      {"L1/R1", "右栏"}};
+  // Parts are selected directly by tapping a row; do not advertise a SELECT action there.
+  if (app.rightTab != RT_PARTS) hints.push_back({"SELECT", selHint});
+  hints.push_back({"L2/R2", "楼中楼翻页"});
+  drawModeBar(app, hints, "", 4);
 }
 
 static SDL_Texture* playerCommentLayerTexture(App& app) {
@@ -3988,10 +3989,6 @@ bool handlePlayer(App& app, InputState& in) {
     if (app.rightTab == RT_RELATED && app.rightCursor < static_cast<int>(app.detail.related.size())) {
       Card c = app.detail.related[app.rightCursor];
       openPlayer(app, c);
-      return true;
-    }
-    if (app.rightTab == RT_PARTS && app.rightCursor < static_cast<int>(app.detail.parts.size())) {
-      switchPart(app, app.rightCursor);
       return true;
     }
   }
