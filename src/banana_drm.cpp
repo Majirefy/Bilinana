@@ -16,6 +16,7 @@
 #include <gbm.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <GLES2/gl2.h>
 
 #include "core.h"
 
@@ -182,6 +183,71 @@ bool BananaDrm::initEgl() {
   return true;
 }
 
+bool BananaDrm::initEglBottom() {
+  if (!eglDpy_ || !gbm_ || !bottom_.w || !bottom_.h) return false;
+  EGLDisplay dpy = (EGLDisplay)eglDpy_;
+  EGLint ca[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+                 EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+  EGLConfig cfg = nullptr;
+  EGLint n = 0;
+  if (!eglChooseConfig(dpy, ca, &cfg, 1, &n) || n < 1) return false;
+  struct gbm_surface* surf = gbm_surface_create((struct gbm_device*)gbm_, bottom_.w, bottom_.h,
+                                                GBM_FORMAT_XRGB8888,
+                                                GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
+  if (!surf) return false;
+  EGLSurface es = eglCreateWindowSurface(dpy, cfg, surf, nullptr);
+  if (es == EGL_NO_SURFACE) {
+    gbm_surface_destroy(surf);
+    return false;
+  }
+  EGLint xa[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+  EGLContext ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, xa);
+  if (ctx == EGL_NO_CONTEXT) {
+    eglDestroySurface(dpy, es);
+    gbm_surface_destroy(surf);
+    return false;
+  }
+  gbmSurfBottom_ = surf;
+  eglSurfBottom_ = es;
+  eglCtxBottom_ = ctx;
+  fq::logInfo("banana drm: bottom EGL/GBM ready %ux%u", bottom_.w, bottom_.h);
+  return true;
+}
+
+bool BananaDrm::probeBottomGL(int seconds) {
+  if (!eglDpy_ || !eglSurfBottom_ || !eglCtxBottom_ || !gbmSurfBottom_) return false;
+  EGLDisplay dpy = (EGLDisplay)eglDpy_;
+  if (!eglMakeCurrent(dpy, (EGLSurface)eglSurfBottom_, (EGLSurface)eglSurfBottom_,
+                      (EGLContext)eglCtxBottom_)) {
+    fq::logWarn("banana drm: bottom eglMakeCurrent failed");
+    return false;
+  }
+  eglSwapInterval(dpy, 0);
+  glViewport(0, 0, (int)bottom_.w, (int)bottom_.h);
+  glClearColor(0.98f, 0.45f, 0.60f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  if (!eglSwapBuffers(dpy, (EGLSurface)eglSurfBottom_)) {
+    fq::logWarn("banana drm: bottom eglSwapBuffers failed");
+    return false;
+  }
+  struct gbm_bo* bo = gbm_surface_lock_front_buffer((struct gbm_surface*)gbmSurfBottom_);
+  if (!bo) return false;
+  uint32_t stride = gbm_bo_get_stride(bo);
+  uint32_t handle = gbm_bo_get_handle(bo).u32;
+  uint32_t fb = 0;
+  if (drmModeAddFB(fd_, bottom_.w, bottom_.h, 24, 32, stride, handle, &fb) != 0) {
+    gbm_surface_release_buffer((struct gbm_surface*)gbmSurfBottom_, bo);
+    return false;
+  }
+  bool ok = flip(bottom_, fb);
+  fq::logInfo("banana drm: bottom GL probe flip=%d fb=%u", ok ? 1 : 0, fb);
+  if (seconds > 0) sleep(seconds);
+  uint32_t id = fb;
+  xioctl(fd_, DRM_IOCTL_MODE_RMFB, &id);
+  gbm_surface_release_buffer((struct gbm_surface*)gbmSurfBottom_, bo);
+  return ok;
+}
+
 bool BananaDrm::init(int panelW, int panelH) {
   fd_ = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
   if (fd_ < 0) { fq::logWarn("banana drm: open: %s", strerror(errno)); return false; }
@@ -189,6 +255,7 @@ bool BananaDrm::init(int panelW, int panelH) {
   // EGL/GBM must be initialized before taking DRM master (BananaOS's kernel rejects
   // a later EGL surface while this fd is master).
   if (!initEgl()) { fq::logWarn("banana drm: EGL init failed"); return false; }
+  if (!initEglBottom()) { fq::logWarn("banana drm: bottom EGL init failed"); return false; }
   if (xioctl(fd_, DRM_IOCTL_SET_MASTER, 0) < 0) {
     fq::logWarn("banana drm: SET_MASTER: %s", strerror(errno));
     return false;

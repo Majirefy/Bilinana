@@ -14,6 +14,8 @@ class BananaDrm {
   // pixels: whole 1024x1536 canvas (top half then bottom half), XRGB/ARGB 32bpp
   bool presentUI(const void* pixels, int pitch, int w, int h, bool includeTop);
   bool presentVideo(mpv_render_context* rc);
+  // Experimental Phase 0: draw a test pattern on the bottom panel through EGL/GBM.
+  bool probeBottomGL(int seconds);
   void setVideoActive(bool on) { videoActive_ = on; }
   bool videoActive() const { return videoActive_; }
 
@@ -33,6 +35,7 @@ class BananaDrm {
   bool waitFlip();
   void freeDumb(Panel& p);
   bool initEgl();
+  bool initEglBottom();
 
   int fd_ = -1;
   Panel top_, bottom_;
@@ -40,9 +43,12 @@ class BananaDrm {
   bool topIsVideo_ = false;
   void* gbm_ = nullptr;
   void* gbmSurf_ = nullptr;
+  void* gbmSurfBottom_ = nullptr;
   void* eglDpy_ = nullptr;
   void* eglCtx_ = nullptr;
+  void* eglCtxBottom_ = nullptr;
   void* eglSurf_ = nullptr;
+  void* eglSurfBottom_ = nullptr;
   void* boPrev_ = nullptr;
   uint32_t fbPrev_ = 0;
 };

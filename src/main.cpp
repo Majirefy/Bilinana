@@ -20,6 +20,9 @@
 #include "platform.h"
 #include "volume.h"
 #include "ui.h"
+#ifdef BANANA
+#include "banana_drm.h"
+#endif
 
 namespace {
 using namespace duo;
@@ -114,6 +117,20 @@ int main(int argc, char** argv) {
   paths.ensure();
   logInit(paths.data);
   logInfo("bili-rg-ds-plus start root=%s", paths.root.c_str());
+
+#ifdef BANANA
+  if (getenv("BILIRGDS_GLES_PROBE")) {
+    BananaDrm probe;
+    if (!probe.init(1024, 768)) {
+      logError("gles probe: drm/egl init failed");
+      return 2;
+    }
+    bool ok = probe.probeBottomGL(6);
+    probe.shutdown();
+    logInfo("gles probe: %s", ok ? "ok" : "failed");
+    return ok ? 0 : 3;
+  }
+#endif
 
   ScreenInfo sc = detectScreen();
   Platform plat;
