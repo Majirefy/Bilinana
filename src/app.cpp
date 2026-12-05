@@ -817,7 +817,10 @@ void drawAppBar(App& app) {
 
   std::string clock = nowClockString();
   int cw = c.measure(clock, 17);
-  c.text(clock, W - PAD - cw, PANEL + 22, theme::TEXT_DIM, 17);
+  // Bottom-align the clock with the page title's glyph box, not its top.
+  int titleTop = PANEL + 14;
+  int clockTop = titleTop + c.textHeight(34) - c.textHeight(17);
+  c.text(clock, W - PAD - cw, clockTop, theme::TEXT_DIM, 17);
   c.hline(RAIL_W, W, PANEL + APPBAR_H - 1, theme::LINE);
 }
 
