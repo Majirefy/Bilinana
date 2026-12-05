@@ -4808,6 +4808,8 @@ bool handleDynamicTouch(App& app, InputState& in) {
     scroll = &app.dynCommentScroll;
   }
   if (!kind) return false;
+  fq::logInfo("dyn touch press x=%d y=%d kind=%d feedMax=%d commentMax=%d", x, y, kind,
+              dynFeedMaxScroll(app), dynCommentMaxScroll(app));
   int sx = in.touchStartValid ? in.touchStartX : x;
   int sy = in.touchStartValid ? in.touchStartY : y;
   app.touchDragActive = true;
@@ -4871,6 +4873,9 @@ bool handleTouch(App& app, InputState& in) {
     app.dirty = true;
     return true;
   }
+  // Dynamic feed/comments own their touch state; dispatch before the fixed
+  // grid TouchList so a drag started here is not cleared as "invalid grid".
+  if (app.page == Page::Dynamic && handleDynamicTouch(app, in)) return true;
   // Video grids: finger drag scrolls; a short tap without movement opens the
   // card under the finger. Shared by home, search results, history, favorites.
   if (app.touchDragActive) {

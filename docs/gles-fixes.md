@@ -20,3 +20,10 @@ fixed video grids. Added a dedicated handler:
 - image overlay tap still closes the overlay.
 
 Test port: `/data/roms/ports/GLESDynamic.sh`.
+
+## Follow-up: Dynamic touch was swallowed
+
+The first Dynamic handler was called too late: an in-progress `touchDragActive` entered the
+fixed-grid branch, `touchListFor(kind=5/6)` failed, and that branch cleared the drag and
+returned. Dynamic touches are now dispatched before the grid drag branch. A temporary
+`dyn touch press` log confirms the handler is reached.
