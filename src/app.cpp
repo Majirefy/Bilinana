@@ -4349,6 +4349,11 @@ bool handleBrowse(App& app, InputState& in) {
     return true;
   }
   if (tap(in, Btn::B)) {
+    // Settings is a full page, not a sub-focus of Home: B leaves it directly.
+    if (app.page == Page::Settings) {
+      go(app, Page::Home);
+      return true;
+    }
     if (app.zone != Zone::Rail) {
       app.zone = Zone::Rail;
       app.dirty = true;
