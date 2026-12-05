@@ -3060,7 +3060,9 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
         if (iy + 62 < view.y || iy > view.y + view.h) continue;
         bool on = i == app.detail.pageIndex;
         bool sel = i == app.rightCursor;
-        SDL_Rect r{panel.x + 18, iy, panel.w - 32, 54};
+        // Keep the outline inside the right-panel clip: the comment row uses
+        // view.w - 4, which is panel.w - 36 here.
+        SDL_Rect r{panel.x + 18, iy, panel.w - 36, 54};
         if (on || sel) c.roundRect(r, 12, theme::SURFACE2);
         if (sel) c.roundRectOutline(r, 12, 2, theme::ACCENT);
         c.text("P" + std::to_string(i + 1), panel.x + 28, iy + 14,
