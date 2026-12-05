@@ -6445,6 +6445,12 @@ void go(App& app, Page p) {
   }
   fq::logInfo("go page=%d (from %d)", static_cast<int>(p), static_cast<int>(app.page));
   app.page = p;
+  // Page changes invalidate every GPU layer; otherwise a full-page layer from
+  // Settings can keep covering the next page (and vice versa).
+  app.glesTopLayer = GlesLayer{};
+  app.glesChromeLayer = GlesLayer{};
+  app.glesCardsLayer = GlesLayer{};
+  app.glesOverlayLayer = GlesLayer{};
   if (p == Page::Dynamic) loadDynamics(app, false);
   if (p == Page::Home) app.rail = 0;
   else if (p == Page::Dynamic) app.rail = 1;
