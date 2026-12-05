@@ -132,3 +132,16 @@ frame ~17.7ms
 
 The low FPS number in the log is expected when the app is idle: no new frames are drawn
 until input; the important steady-state frame cost is ~17.7ms.
+
+## Fix — Settings showed the logged-out header
+
+Two bugs in the Settings/Profile full-page path:
+
+1. the GL present call still required a valid *cards* layer, so full-page layers were
+   captured but never presented;
+2. the full-page key only included input/row state, so the initial logged-out render was
+   kept after the account loaded asynchronously.
+
+The guard now accepts `glesFullPage`, and the key includes login/account/stats plus the
+settings values. Verified by GL readback: Settings shows the logged-in avatar, name, Lv,
+followers and the current toggles.

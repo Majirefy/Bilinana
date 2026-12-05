@@ -7022,7 +7022,12 @@ void render(App& app) {
                      std::to_string(app.inputSeq) + "|" + std::to_string(app.rail) + "|" +
                      std::to_string(static_cast<int>(app.zone)) + "|" +
                      std::to_string(app.settingsRow) + "|" + std::to_string(app.profileRow) +
-                     "|" + nowClockString();
+                     "|" + nowClockString() + "|" + (app.me.logged ? "1" : "0") + "|" +
+                     app.me.name + "|" + app.me.face + "|" + std::to_string(app.me.following) +
+                     "|" + std::to_string(app.me.follower) + "|" +
+                     std::to_string(app.me.likes) + "|" + std::to_string(app.defaultQuality) +
+                     "|" + std::to_string(app.liveQn) + "|" + (app.showStats ? "1" : "0") +
+                     "|" + (app.danmaku ? "1" : "0") + "|" + std::to_string(app.danmakuArea);
     if (fk != fullKey) {
       drawRail(app);
       drawAppBar(app);
@@ -7098,7 +7103,8 @@ void render(App& app) {
   if (app.showAbout) drawAboutDialog(app);
   drawToast(app);
   if (getenv("BILIRGDS_GLES_COMPOSITE") && !headlessVideo() && glesPage &&
-      !glesOverlay && app.glesChromeLayer.valid() && app.glesCardsLayer.valid()) {
+      !glesOverlay && app.glesChromeLayer.valid() &&
+      (glesFullPage || app.glesCardsLayer.valid())) {
     // GL coordinates are relative to the 1024x768 bottom panel; the grid tops
     // are canvas coordinates (PANEL + ...).
     if (glesFullPage) {
