@@ -3107,7 +3107,9 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
       {"D-PAD", "左侧功能区"}, {"A", "播放/暂停"}, {"B", "返回"}, {"X", "弹幕"},
       {"L1/R1", "右栏"}};
   // Parts are selected directly by tapping a row; do not advertise a SELECT action there.
-  if (app.rightTab != RT_PARTS) hints.push_back({"SELECT", selHint});
+  // Parts and recommendations are touch-selected only; no SELECT action.
+  if (app.rightTab != RT_PARTS && app.rightTab != RT_RELATED)
+    hints.push_back({"SELECT", selHint});
   if (app.rightTab == RT_COMMENTS) hints.push_back({"L2/R2", "楼中楼翻页"});
   drawModeBar(app, hints, "", 4);
 }
@@ -3993,11 +3995,6 @@ bool handlePlayer(App& app, InputState& in) {
     }
     if (app.rightTab == RT_COMMENTS) {
       toggleCommentReplies(app, app.commentCursor);
-      return true;
-    }
-    if (app.rightTab == RT_RELATED && app.rightCursor < static_cast<int>(app.detail.related.size())) {
-      Card c = app.detail.related[app.rightCursor];
-      openPlayer(app, c);
       return true;
     }
   }
