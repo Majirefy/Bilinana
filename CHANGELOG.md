@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.3 — 2026-12-09
+
+- Cache the Qmunana-style blurred cover by source texture; the top cache no longer
+  re-blurs the same cover once per minute.
+- No visual/behavior changes.
+
+
 ## 1.1.2 — 2026-12-09
 
 - Top-screen cover background now uses Qmunana's frosted treatment: 256×192 render,
