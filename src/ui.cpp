@@ -913,6 +913,7 @@ void Canvas::drawImageCoverBlurred(SDL_Texture* tex, const SDL_Rect& dst, int al
   // box-blur it (radius 9, 3 passes), then scale the blurred result back up.
   static SDL_Texture* small = nullptr;
   static SDL_Texture* blurred = nullptr;
+  static SDL_Texture* cachedSource = nullptr;
   static SDL_Renderer* owner = nullptr;
   constexpr int bw = 256, bh = 192;
   if (owner != ren_) {
@@ -920,21 +921,25 @@ void Canvas::drawImageCoverBlurred(SDL_Texture* tex, const SDL_Rect& dst, int al
     if (blurred) SDL_DestroyTexture(blurred);
     small = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, bw, bh);
     blurred = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, bw, bh);
+    cachedSource = nullptr;
     owner = ren_;
   }
   if (!small || !blurred) return;
-  SDL_Texture* prevTarget = SDL_GetRenderTarget(ren_);
-  SDL_SetRenderTarget(ren_, small);
-  SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
-  SDL_RenderClear(ren_);
-  SDL_RenderCopy(ren_, tex, &src, nullptr);
-  std::vector<Uint8> px(static_cast<size_t>(bw) * bh * 4);
-  bool readOk = SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_ARGB8888,
-                                     px.data(), bw * 4) == 0;
-  SDL_SetRenderTarget(ren_, prevTarget);
-  if (!readOk) return;
-  blurRgba(px, bw, bh, 9, 3);
-  SDL_UpdateTexture(blurred, nullptr, px.data(), bw * 4);
+  if (cachedSource != tex) {
+    SDL_Texture* prevTarget = SDL_GetRenderTarget(ren_);
+    SDL_SetRenderTarget(ren_, small);
+    SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
+    SDL_RenderClear(ren_);
+    SDL_RenderCopy(ren_, tex, &src, nullptr);
+    std::vector<Uint8> px(static_cast<size_t>(bw) * bh * 4);
+    bool readOk = SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_ARGB8888,
+                                       px.data(), bw * 4) == 0;
+    SDL_SetRenderTarget(ren_, prevTarget);
+    if (!readOk) return;
+    blurRgba(px, bw, bh, 9, 3);
+    SDL_UpdateTexture(blurred, nullptr, px.data(), bw * 4);
+    cachedSource = tex;
+  }
   SDL_SetTextureBlendMode(blurred, SDL_BLENDMODE_BLEND);
   SDL_SetTextureScaleMode(blurred, SDL_ScaleModeLinear);
   SDL_SetTextureAlphaMod(blurred, static_cast<Uint8>(alpha));
