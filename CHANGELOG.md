@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.4 — 2026-12-09
+
+- Settings/About now reads the installed `VERSION` file instead of a hardcoded 1.0.0 string.
+- No other behavior changes.
+
+
 ## 1.1.3 — 2026-12-09
 
 - Cache the Qmunana-style blurred cover by source texture; the top cache no longer

@@ -1391,6 +1391,27 @@ struct SettingRow {
   bool toggle;
 };
 
+std::string appVersion(App& app) {
+  static std::string root;
+  static std::string version;
+  if (root != app.paths.root) {
+    root = app.paths.root;
+    version = "dev";
+    std::string path = root + "/VERSION";
+    if (FILE* f = std::fopen(path.c_str(), "rb")) {
+      char buf[64] = {0};
+      if (std::fgets(buf, sizeof buf, f)) {
+        std::string v(buf);
+        while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' '))
+          v.pop_back();
+        if (!v.empty()) version = v;
+      }
+      std::fclose(f);
+    }
+  }
+  return version;
+}
+
 std::vector<SettingRow> settingRows(App& app) {
   static const char* qualities[] = {"1080P60", "1080P", "720P60", "480P", "4K", "自动"};
   int qIndex = app.defaultQuality;
@@ -1408,7 +1429,7 @@ std::vector<SettingRow> settingRows(App& app) {
       {"弹幕区域", area, false},
       {"播放器内核", "内置 libmpv（rkmpp 零拷贝）", false},
       {"封面缓存", "1800 张 / 120 MB", false},
-      {"关于 Bilinana", "1.0.0 · 双屏版", false},
+      {"关于 Bilinana", appVersion(app) + " · 双屏版", false},
   };
 }
 
