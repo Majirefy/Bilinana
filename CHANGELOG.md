@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 — 2026-12-09
+
+- New pixel-art app icon: current TV design, wink face and the supplied bilibili wordmark.
+- All icon sizes replaced with transparent PNGs (32/64/128/256/300/512).
+- Icon source updated; no functional changes.
+
 ## 1.1.0 — 2026-12-05
 
 GPU-composited UI and dual-screen polish on top of 1.0.0.

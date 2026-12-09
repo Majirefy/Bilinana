@@ -1,6 +1,6 @@
 # Bilinana — BananaOS Store package
 
-This directory is the Store submission and release tooling for **Bilinana 1.1.0**.
+This directory is the Store submission and release tooling for **Bilinana 1.1.1**.
 
 ## Versioning and branches
 
@@ -17,7 +17,7 @@ Versioning: `MAJOR.MINOR.PATCH`.
 
 Every Store release is a tag `vX.Y.Z` with the asset
 `Bilinana-X.Y.Z-aarch64.zip`. The Store catalog uses that tag and asset pattern.
-Version 1.0.0 is frozen; 1.1.0 adds the GPU UI compositor and touch/interaction fixes.
+Version 1.0.0 is frozen; 1.1.0 adds the GPU UI compositor and interaction fixes; 1.1.1 updates the app icon.
 
 ## Store-required content
 
@@ -72,11 +72,11 @@ Then:
 ```sh
 # build the aarch64 binary with your normal BANANA build (see ../BANANAOS.md)
 ./store/package.sh
-./store/validate.sh dist/Bilinana-1.1.0-aarch64.zip
+./store/validate.sh dist/Bilinana-1.1.1-aarch64.zip
 ```
 
-`package.sh` builds `dist/Bilinana-1.1.0-aarch64.zip`. Upload that file to the
-GitHub release tagged `v1.1.0`; the Store then installs/updates from the tag.
+`package.sh` builds `dist/Bilinana-1.1.1-aarch64.zip`. Upload that file to the
+GitHub release tagged `v1.1.1`; the Store then installs/updates from the tag.
 
 ## Submission checklist
 
