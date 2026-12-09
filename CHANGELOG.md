@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2 — 2026-12-09
+
+- Top-screen cover background now uses Qmunana's frosted treatment: 256×192 render,
+  box blur radius 9 with 3 passes, then scaled to the panel.
+- Replaced the stacked flat dark overlays with Qmunana's 70→180 alpha scrim.
+- Functional UI/path unchanged.
+
+
 ## 1.1.1 — 2026-12-09
 
 - New pixel-art app icon: current TV design, wink face and the supplied bilibili wordmark.

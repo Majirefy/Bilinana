@@ -858,6 +858,40 @@ void Canvas::drawImageCoverAlpha(SDL_Texture* tex, const SDL_Rect& dst, int alph
   SDL_SetTextureAlphaMod(tex, 255);
 }
 
+static void blurRgba(std::vector<Uint8>& px, int w, int h, int radius, int passes) {
+  if (radius <= 0 || passes <= 0) return;
+  std::vector<Uint8> tmp(px.size());
+  auto pass = [&](std::vector<Uint8>& in, std::vector<Uint8>& out, bool horizontal) {
+    int outer = horizontal ? h : w;
+    int inner = horizontal ? w : h;
+    int win = radius * 2 + 1;
+    for (int o = 0; o < outer; ++o) {
+      int sum[4] = {0, 0, 0, 0};
+      auto at = [&](int i) -> Uint8* {
+        int x = horizontal ? i : o;
+        int y = horizontal ? o : i;
+        return in.data() + (static_cast<size_t>(y) * w + x) * 4;
+      };
+      for (int i = -radius; i <= radius; ++i) {
+        Uint8* p = at(std::max(0, std::min(inner - 1, i)));
+        for (int c = 0; c < 4; ++c) sum[c] += p[c];
+      }
+      for (int i = 0; i < inner; ++i) {
+        Uint8* d = out.data() + (static_cast<size_t>(horizontal ? o : i) * w +
+                                 (horizontal ? i : o)) * 4;
+        for (int c = 0; c < 4; ++c) d[c] = static_cast<Uint8>(sum[c] / win);
+        Uint8* add = at(std::max(0, std::min(inner - 1, i + radius + 1)));
+        Uint8* sub = at(std::max(0, std::min(inner - 1, i - radius)));
+        for (int c = 0; c < 4; ++c) sum[c] += add[c] - sub[c];
+      }
+    }
+  };
+  for (int p = 0; p < passes; ++p) {
+    pass(px, tmp, true);
+    pass(tmp, px, false);
+  }
+}
+
 void Canvas::drawImageCoverBlurred(SDL_Texture* tex, const SDL_Rect& dst, int alpha) {
   if (!tex) return;
   int tw = 0, th = 0;
@@ -875,25 +909,37 @@ void Canvas::drawImageCoverBlurred(SDL_Texture* tex, const SDL_Rect& dst, int al
     src.y = (th - nh) / 2;
     src.h = nh;
   }
+  // Match Qmunana's frosted background: render the cover at 256x192,
+  // box-blur it (radius 9, 3 passes), then scale the blurred result back up.
   static SDL_Texture* small = nullptr;
+  static SDL_Texture* blurred = nullptr;
   static SDL_Renderer* owner = nullptr;
+  constexpr int bw = 256, bh = 192;
   if (owner != ren_) {
     if (small) SDL_DestroyTexture(small);
-    small = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 96, 54);
+    if (blurred) SDL_DestroyTexture(blurred);
+    small = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, bw, bh);
+    blurred = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, bw, bh);
     owner = ren_;
   }
-  if (!small) return;
+  if (!small || !blurred) return;
   SDL_Texture* prevTarget = SDL_GetRenderTarget(ren_);
   SDL_SetRenderTarget(ren_, small);
   SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
   SDL_RenderClear(ren_);
   SDL_RenderCopy(ren_, tex, &src, nullptr);
+  std::vector<Uint8> px(static_cast<size_t>(bw) * bh * 4);
+  bool readOk = SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_ARGB8888,
+                                     px.data(), bw * 4) == 0;
   SDL_SetRenderTarget(ren_, prevTarget);
-  SDL_SetTextureBlendMode(small, SDL_BLENDMODE_BLEND);
-  SDL_SetTextureScaleMode(small, SDL_ScaleModeLinear);
-  SDL_SetTextureAlphaMod(small, static_cast<Uint8>(alpha));
-  SDL_RenderCopy(ren_, small, nullptr, &dst);
-  SDL_SetTextureAlphaMod(small, 255);
+  if (!readOk) return;
+  blurRgba(px, bw, bh, 9, 3);
+  SDL_UpdateTexture(blurred, nullptr, px.data(), bw * 4);
+  SDL_SetTextureBlendMode(blurred, SDL_BLENDMODE_BLEND);
+  SDL_SetTextureScaleMode(blurred, SDL_ScaleModeLinear);
+  SDL_SetTextureAlphaMod(blurred, static_cast<Uint8>(alpha));
+  SDL_RenderCopy(ren_, blurred, nullptr, &dst);
+  SDL_SetTextureAlphaMod(blurred, 255);
 }
 
 void Canvas::coverPlaceholder(const SDL_Rect& dst, const std::string& title) {

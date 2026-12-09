@@ -463,18 +463,16 @@ void drawTop(App& app) {
   c.rect(SDL_Rect{0, 0, W, PANEL}, SDL_Color{5, 5, 8, 255});
   SDL_Rect bgRect{0, 0, W, PANEL};
   if (SDL_Texture* bg = bgTextureFor(app, card)) {
-    // Full-bleed background: the same cover downsampled and scaled back up,
-    // i.e. a cheap frosted-glass blur. The foreground cover stays sharp.
+    // Qmunana-style frosted ground: 256x192 box blur (radius 9, 3 passes)
+    // scaled back to 1024x768. The foreground cover stays sharp.
     c.drawImageCoverBlurred(bg, bgRect, 255);
   } else {
     c.gradientV(bgRect, theme::SURFACE2, theme::BG);
   }
-  // Darken for white text, then a thin light veil so it reads frosted rather
-  // than just a dark photo; the bottom gradient still grounds the hints.
-  c.rect(bgRect, theme::withAlpha(theme::BG, 132));
-  c.rect(bgRect, theme::withAlpha(SDL_Color{235, 240, 255, 255}, 20));
-  c.gradientV(SDL_Rect{bgRect.x, bgRect.y + bgRect.h / 2, bgRect.w, bgRect.h / 2},
-              theme::withAlpha(theme::BG, 0), theme::withAlpha(theme::BG, 205));
+  // Match Qmunana's scrim rather than stacking several flat dark overlays:
+  // alpha 70 at the top, 180 at the bottom.
+  c.gradientV(bgRect, theme::withAlpha(SDL_Color{6, 7, 10, 255}, 70),
+              theme::withAlpha(SDL_Color{6, 7, 10, 255}, 180));
 
   // 品牌：使用 assets/icon-64.png（蓝色小电视 + 双屏）
   if (SDL_Texture* icon = c.image(app.paths.assets + "/icon-64.png", "app-icon", 64)) {
