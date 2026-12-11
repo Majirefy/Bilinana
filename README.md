@@ -10,6 +10,7 @@ DRM/KMS 屏幕。
 - **Release：** <https://github.com/Majirefy/Bilinana/releases/tag/v1.1.4>
 - **Store 发布包：** [Bilinana-1.1.4-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.1.4/Bilinana-1.1.4-aarch64.zip)
 - **分支与版本约定：** [store/README.md](store/README.md)
+- **开发/移植笔记（给后续 Agent）：** [AGENTS.md](AGENTS.md)
 
 ![Bilinana 首页](docs/screenshots/v1-home.png)
 
