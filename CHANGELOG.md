@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.5 — 2026-12-12
+
+- Fix crashes when scrolling long feeds. Home, search, history and favourites used to
+  render the whole list into one off-screen texture (about 100 rows / 26712 px at 300
+  cards, ~90 MB per copy); that exceeded Mali's 4096 px texture limit and the extra
+  copies in the GLES composite path pushed the process into OOM. Cards are now rendered
+  into a fixed-height window (1347 px) that follows the scroll offset, so memory stays
+  flat no matter how far the feed is scrolled (300 / 1000 / 2000 cards all peak around
+  52 MB RSS).
+- The grid cache key only covers the visible window instead of the whole list, so
+  scrolling no longer rebuilds the strip or re-decodes hundreds of cards.
+- `readTextureLayer()` now rejects layers over 4096 px or 24 MB and falls back to the
+  software path instead of allocating them.
+
 ## 1.1.4 — 2026-12-09
 
 - Settings/About now reads the installed `VERSION` file instead of a hardcoded 1.0.0 string.

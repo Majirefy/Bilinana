@@ -1,0 +1,15 @@
+# 掌机端只认 LF：脚本、版本文件、配置带 CRLF 会导致 exec/解析失败。
+* text=auto
+
+VERSION          text eol=lf
+store/VERSION    text eol=lf
+*.sh             text eol=lf
+*.conf           text eol=lf
+fonts.conf       text eol=lf
+
+*.png            binary
+*.ttf            binary
+*.ttc            binary
+*.dat            binary
+*.zip            binary
+*.tar            binary

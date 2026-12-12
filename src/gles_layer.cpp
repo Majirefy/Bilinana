@@ -10,6 +10,17 @@ namespace duo {
 
 bool readTextureLayer(fq::Canvas& c, SDL_Texture* tex, int w, int h, GlesLayer& out) {
   if (!tex || w <= 0 || h <= 0) return false;
+  // 护栏：GL_MAX_TEXTURE_SIZE 在 Mali-G52 上是 4096，一张超限的层既传不上 GL
+  // 又要在 RAM 里放两份（rgba + tmp），旧版整列列表就是在这里把内存撑爆的。
+  // 超限就退回软件路径，比 OOM 闪退好。
+  constexpr int kMaxSide = 4096;
+  constexpr size_t kMaxBytes = size_t(24) << 20;
+  if (w > kMaxSide || h > kMaxSide || static_cast<size_t>(w) * static_cast<size_t>(h) * 4 > kMaxBytes) {
+    out.w = 0;
+    out.h = 0;
+    out.rgba.clear();
+    return false;
+  }
   out.w = w;
   out.h = h;
   out.rgba.assign(static_cast<size_t>(w) * h * 4, 0);

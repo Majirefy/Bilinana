@@ -1,6 +1,6 @@
 # Bilinana on BananaOS
 
-Bilinana 1.1.4 is a native dual-screen Bilibili client for **BananaOS 0.6.0 / RG DS Plus**.
+Bilinana 1.1.5 is a native dual-screen Bilibili client for **BananaOS 0.6.0 / RG DS Plus**.
 The Store package is in [`store/`](store/README.md); this file documents the platform build
 and runtime contract.
 

@@ -260,6 +260,40 @@ int main(int argc, char** argv) {
     app.tripleStart = app.now - startTriple;
     app.tripleLastSeen = app.now + 1e9;  // 调试截图不因无触摸而超时
   }
+
+#ifdef BILIRGDS_STRESS
+  // 长列表压测（仅压测构建）：BILIRGDS_STRESS_CARDS=N 注入 N 张卡片，不联网。
+  // 配合 --shot --focus N-1 可以验证"滚到列表末尾"这一帧是否还活着。
+  if (const char* sc = getenv("BILIRGDS_STRESS_CARDS")) {
+    int n = std::atoi(sc);
+    if (n < 0) n = 0;
+    int t0 = (app.homeTab >= 0 && app.homeTab < 6) ? app.homeTab : 0;
+    for (int t = 0; t < 6; ++t) {
+      app.homeCards[t].clear();
+      app.homeLoading[t] = false;
+      app.feedLoadingMore[t] = false;
+      app.feedHasMore[t] = false;
+    }
+    for (int i = 0; i < n; ++i) {
+      Card c;
+      c.bvid = "BVstress" + std::to_string(i);
+      c.title = "压测卡片 #" + std::to_string(i) + " · 两行标题换行与省略号都要正常";
+      c.up = "压力测试UP";
+      c.meta = std::to_string(i) + ".0万播放 · 1234弹幕";
+      c.dur = "03:21";
+      c.seed = i % 12;
+      c.tab = t0;
+      c.desc = "长列表滚动压测";
+      app.homeCards[t0].push_back(c);
+    }
+    fprintf(stderr, "stress: injected %d cards into tab %d\n", n, t0);
+  }
+  if (const char* ss = getenv("BILIRGDS_STRESS_SCROLL")) {
+    app.zone = Zone::Grid;
+    app.gridScroll = std::max(0, std::atoi(ss));
+    app.gridFocus = app.gridScroll / (245 + 22) * 3;
+  }
+#endif
   if (startTripleDone) {
     app.tripleActive = true;
     app.tripleDone = true;
