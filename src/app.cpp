@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <unordered_set>
 #include <unistd.h>
 #include <vector>
 
@@ -141,8 +142,8 @@ constexpr int COVER_H = CARD_W * 9 / 16;
 constexpr int LINE_H = 27;
 constexpr int CARD_H = COVER_H + 10 + LINE_H * 2 + 26;
 
-// Hard ceiling for endless "load more": the UI only renders a window, but the
-// vectors and the dedup keys must stay bounded on a 1 GB handheld.
+// Hard ceiling for endless "load more": the windowed strip keeps the texture
+// small, but the card vectors and their dedup keys must stay bounded too.
 constexpr size_t kMaxHomeCards = 600;
 constexpr size_t kMaxSearchCards = 900;
 
@@ -951,77 +952,114 @@ void drawHomeTabs(App& app) {
 
 }
 
-static SDL_Texture* homeCardsTexture(App& app) {
+// ------------------------------------------------------------ 网格列表窗口
+// 长列表不能整列铺进一张离屏纹理：3 列 × 300 条 ≈ 100 行 × 267px = 2.6 万像素高，
+// RGBA 就要 90MB+；而且纹理边长一过 GL_MAX_TEXTURE_SIZE（Mali-G52 = 4096）
+// SDL 分配 / glTexImage2D 会失败，RAM 与 GL 两份峰值叠起来直接闪退。
+// 所以只渲染视野内的行（+2 行余量），滚动时换窗口，纹理高度恒定。
+constexpr int ROW_H = CARD_H + GAP_Y;
+
+struct GridWindow {
+  int firstRow = 0;  // 纹理第 0 行对应的列表行号
+  int y0 = 0;        // 纹理顶边在内容坐标系里的 y（= firstRow * ROW_H）
+  int rows = 0;      // 纹理里装了几行
+};
+
+struct GridStripCache {
+  SDL_Texture* tex = nullptr;
+  int w = 0;
+  int h = 0;
+  std::string key;
+};
+
+static GridStripCache gHomeStrip, gSearchStrip, gFeedStrip;
+// GLES 合成路径要用滚动量换算纹理偏移，这里记下当前卡片层窗口的原点。
+static int gGridStripY0 = 0;
+
+static void freeGridStrip(GridStripCache& cache) {
+  if (cache.tex) SDL_DestroyTexture(cache.tex);
+  cache = GridStripCache{};
+}
+
+static SDL_Texture* gridStripTexture(App& app, GridStripCache& cache, const std::string& tag,
+                                     const std::vector<Card>& list, int focus, bool focusOwned,
+                                     int scroll, int viewH, GridWindow& win) {
   Canvas& c = app.canvas;
-  const auto& list = app.homeCards[app.homeTab];
+  win = GridWindow{};
   if (list.empty()) {
+    freeGridStrip(cache);
+    gGridStripY0 = 0;
     app.glesCardsLayer = GlesLayer{};
-    app.glesCardsOffset = 0;
     return nullptr;
   }
-  static SDL_Texture* strip = nullptr;
-  static int stripW = 0, stripH = 0;
-  static std::string stripKey;
-  const int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
-  const int rowPx = CARD_H + GAP_Y;
-  const int viewH = BOTTOM - HOME_TOP;
-  // Render only the visible rows plus a small overscan. The old full-list
-  // texture grew without bound and could allocate hundreds of MB after a few
-  // hundred "load more" pages.
-  int firstRow = std::max(0, app.gridScroll / rowPx - 1);
-  if (firstRow >= rows) firstRow = rows - 1;
-  int lastRow = std::min(rows, (app.gridScroll + viewH) / rowPx + 2);
-  if (lastRow <= firstRow) lastRow = firstRow + 1;
-  const int winY = firstRow * rowPx;
-  const int contentH = (lastRow - firstRow) * rowPx + 12;
+  const int total = static_cast<int>(list.size());
+  const int rowsTotal = (total + COLS - 1) / COLS;
+  // 视野内的行数 + 2 行余量：停在半行、或键盘把焦点推到边缘时都不会露白
+  const int rowsWant = std::min(rowsTotal, (std::max(viewH, 1) + ROW_H - 1) / ROW_H + 2);
+  const int firstRow = std::clamp(scroll / ROW_H, 0, std::max(0, rowsTotal - rowsWant));
+  const int i0 = firstRow * COLS;
+  const int i1 = std::min(total, (firstRow + rowsWant) * COLS);
   const int sw = CONTENT_W + 12;
-  const int firstIdx = firstRow * COLS;
-  const int lastIdx = std::min(static_cast<int>(list.size()), lastRow * COLS);
-  const bool focusInWindow = app.zone == Zone::Grid && app.gridFocus >= firstIdx &&
-                             app.gridFocus < lastIdx;
-  std::string key = std::to_string(app.homeTab) + "|" + std::to_string(firstRow) + "|" +
-                    std::to_string(lastRow) + "|" +
-                    std::to_string(focusInWindow ? app.gridFocus : -1);
-  for (int i = firstIdx; i < lastIdx; ++i) {
-    const auto& card = list[i];
+  const int contentH = rowsWant * ROW_H + 12;
+  win.firstRow = firstRow;
+  win.y0 = firstRow * ROW_H;
+  win.rows = rowsWant;
+  gGridStripY0 = win.y0;
+
+  std::string key = tag + "|" + std::to_string(focus) + "|" + (focusOwned ? "1" : "0") + "|" +
+                    std::to_string(total) + "|" + std::to_string(firstRow) + "|" +
+                    std::to_string(rowsWant);
+  // 只对窗口内的卡片算 key：整列几百张每帧拼字符串 + stat 每个封面文件太贵
+  for (int i = i0; i < i1; ++i) {
+    const Card& card = list[static_cast<size_t>(i)];
     key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
            card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
            "|" + card.face + "|" + card.desc;
     if (!card.cover.empty() &&
         fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
   }
-  app.glesCardsOffset = winY;
-  bool rebuild = key != stripKey || !strip || stripW != sw || stripH != contentH;
-  if (rebuild) {
-    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
-    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
-                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
-    if (strip) {
-      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
-      SDL_RenderSetClipRect(c.renderer(), nullptr);
-      SDL_SetRenderTarget(c.renderer(), strip);
-      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
-      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
-      SDL_RenderClear(c.renderer());
-      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
-      for (int i = firstIdx; i < lastIdx; ++i) {
-        int row = i / COLS - firstRow, col = i % COLS;
-        int x = 6 + col * (CARD_W + GAP_X);
-        int y = 6 + row * rowPx;
-        drawCard(app, list[i], x, y, app.zone == Zone::Grid && app.gridFocus == i);
-      }
-      SDL_SetRenderTarget(c.renderer(), prev);
-      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
-      if ((getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))) {
-        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
-      }
-      stripW = sw;
-      stripH = contentH;
-      stripKey = key;
-    }
+
+#ifdef BILIRGDS_STRESS
+  if (getenv("BILIRGDS_STRESS_CARDS")) {
+    static int dbg = 0;
+    if (dbg++ < 6)
+      fprintf(stderr, "strip %s: total=%d rows=%d firstRow=%d texH=%d scroll=%d\n", tag.c_str(),
+              total, rowsWant, firstRow, contentH, scroll);
   }
-  return strip;
+#endif
+  bool fresh = false;
+  if (!cache.tex || cache.w != sw || cache.h != contentH) {
+    if (cache.tex) SDL_DestroyTexture(cache.tex);
+    cache.tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
+                                  SDL_TEXTUREACCESS_TARGET, sw, contentH);
+    cache.w = sw;
+    cache.h = contentH;
+    cache.key.clear();
+    if (!cache.tex) return nullptr;
+    fresh = true;
+  }
+  if (!fresh && key == cache.key) return cache.tex;
+
+  SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
+  SDL_RenderSetClipRect(c.renderer(), nullptr);
+  SDL_SetRenderTarget(c.renderer(), cache.tex);
+  SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
+  SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
+  SDL_RenderClear(c.renderer());
+  SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
+  for (int i = i0; i < i1; ++i) {
+    int row = i / COLS - firstRow, col = i % COLS;
+    drawCard(app, list[static_cast<size_t>(i)], 6 + col * (CARD_W + GAP_X), 6 + row * ROW_H,
+             focusOwned && focus == i);
+  }
+  SDL_SetRenderTarget(c.renderer(), prev);
+  SDL_SetTextureBlendMode(cache.tex, SDL_BLENDMODE_NONE);
+  if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
+    readTextureLayer(c, cache.tex, sw, contentH, app.glesCardsLayer);
+  cache.key = key;
+  return cache.tex;
 }
+
 
 void drawHome(App& app) {
   Canvas& c = app.canvas;
@@ -1039,14 +1077,18 @@ void drawHome(App& app) {
     }
     return;
   }
-  SDL_Texture* strip = homeCardsTexture(app);
+  GridWindow win;
+  SDL_Texture* strip = gridStripTexture(app, gHomeStrip, "home", list,
+                                        app.zone == Zone::Grid ? app.gridFocus : -1,
+                                        app.zone == Zone::Grid, app.gridScroll,
+                                        BOTTOM - HOME_TOP, win);
   int stripW = CONTENT_W + 12;
   int stripH = 0;
   if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
   if (strip) {
     int viewH = BOTTOM - HOME_TOP;
-    int srcY = std::clamp(app.gridScroll - app.glesCardsOffset, 0, std::max(0, stripH - 1));
+    int srcY = std::clamp(app.gridScroll - win.y0, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
       SDL_Rect src{0, srcY, stripW, h};
@@ -1107,75 +1149,6 @@ void drawSearchChrome(App& app) {
          theme::TEXT_DIM, 18);
 }
 
-static SDL_Texture* searchCardsTexture(App& app) {
-  Canvas& c = app.canvas;
-  const auto& list = searchCardsRef(app);
-  if (list.empty()) {
-    app.glesCardsLayer = GlesLayer{};
-    app.glesCardsOffset = 0;
-    return nullptr;
-  }
-  static SDL_Texture* strip = nullptr;
-  static int stripW = 0, stripH = 0;
-  static std::string stripKey;
-  const int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
-  const int rowPx = CARD_H + GAP_Y;
-  constexpr int kSearchGridTop = PANEL + APPBAR_H + 92 + 50 + 36;
-  const int viewH = BOTTOM - kSearchGridTop;
-  int firstRow = std::max(0, app.searchResultScroll / rowPx - 1);
-  if (firstRow >= rows) firstRow = rows - 1;
-  int lastRow = std::min(rows, (app.searchResultScroll + viewH) / rowPx + 2);
-  if (lastRow <= firstRow) lastRow = firstRow + 1;
-  const int winY = firstRow * rowPx;
-  const int contentH = (lastRow - firstRow) * rowPx + 12;
-  const int sw = CONTENT_W + 12;
-  const int firstIdx = firstRow * COLS;
-  const int lastIdx = std::min(static_cast<int>(list.size()), lastRow * COLS);
-  const bool focusInWindow = app.zone == Zone::SearchResults &&
-                             app.searchResultFocus >= firstIdx &&
-                             app.searchResultFocus < lastIdx;
-  std::string key = "search|" + std::to_string(app.searchTab) + "|" +
-                    std::to_string(firstRow) + "|" + std::to_string(lastRow) + "|" +
-                    std::to_string(focusInWindow ? app.searchResultFocus : -1) + "|" +
-                    std::to_string(static_cast<int>(app.zone));
-  for (int i = firstIdx; i < lastIdx; ++i) {
-    const auto& card = list[i];
-    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
-           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
-           "|" + card.face + "|" + card.desc;
-    if (!card.cover.empty() &&
-        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
-  }
-  app.glesCardsOffset = winY;
-  if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
-    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
-    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
-                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
-    if (strip) {
-      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
-      SDL_RenderSetClipRect(c.renderer(), nullptr);
-      SDL_SetRenderTarget(c.renderer(), strip);
-      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
-      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
-      SDL_RenderClear(c.renderer());
-      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
-      for (int i = firstIdx; i < lastIdx; ++i) {
-        int row = i / COLS - firstRow, col = i % COLS;
-        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * rowPx,
-                 app.zone == Zone::SearchResults && app.searchResultFocus == i);
-      }
-      SDL_SetRenderTarget(c.renderer(), prev);
-      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
-      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
-        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
-      stripW = sw;
-      stripH = contentH;
-      stripKey = key;
-    }
-  }
-  return strip;
-}
-
 void drawSearch(App& app) {
   Canvas& c = app.canvas;
   drawSearchChrome(app);
@@ -1218,14 +1191,19 @@ void drawSearch(App& app) {
     return;
   }
   int gridTop = afterTabs + 36;
-  SDL_Texture* strip = searchCardsTexture(app);
+  GridWindow win;
+  SDL_Texture* strip = gridStripTexture(app, gSearchStrip,
+                                        "search:" + std::to_string(app.searchTab), list,
+                                        app.zone == Zone::SearchResults ? app.searchResultFocus : -1,
+                                        app.zone == Zone::SearchResults, app.searchResultScroll,
+                                        BOTTOM - gridTop, win);
   int stripW = CONTENT_W + 12;
   int stripH = 0;
   if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, gridTop - 6, W - RAIL_W, BOTTOM - gridTop + 6});
   if (strip) {
     int viewH = BOTTOM - gridTop;
-    int srcY = std::clamp(app.searchResultScroll - app.glesCardsOffset, 0, std::max(0, stripH - 1));
+    int srcY = std::clamp(app.searchResultScroll - win.y0, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
       SDL_Rect src{0, srcY, stripW, h};
@@ -1241,70 +1219,20 @@ void drawSearch(App& app) {
 }
 
 // ---------------------------------------------------------------- 历史 / 收藏
-static SDL_Texture* feedCardsTexture(App& app, const std::vector<Card>& list, int focus,
-                                    const char* tag) {
-  Canvas& c = app.canvas;
-  app.glesCardsOffset = 0;
-  if (list.empty()) {
-    app.glesCardsLayer = GlesLayer{};
-    return nullptr;
-  }
-  static SDL_Texture* strip = nullptr;
-  static int stripW = 0, stripH = 0;
-  static std::string stripKey;
-  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
-  int contentH = rows * (CARD_H + GAP_Y) + 12;
-  int sw = CONTENT_W + 12;
-  std::string key = std::string(tag) + "|" + std::to_string(focus) + "|" +
-                    std::to_string(static_cast<int>(app.zone));
-  for (const auto& card : list) {
-    key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
-           card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
-           "|" + card.face + "|" + card.desc;
-    if (!card.cover.empty() &&
-        fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
-  }
-  if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
-    if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
-    strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
-                              SDL_TEXTUREACCESS_TARGET, sw, contentH);
-    if (strip) {
-      SDL_Texture* prev = SDL_GetRenderTarget(c.renderer());
-      SDL_RenderSetClipRect(c.renderer(), nullptr);
-      SDL_SetRenderTarget(c.renderer(), strip);
-      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_NONE);
-      SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
-      SDL_RenderClear(c.renderer());
-      SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
-      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-        int row = i / COLS, col = i % COLS;
-        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * (CARD_H + GAP_Y),
-                 app.zone == Zone::Grid && focus == i);
-      }
-      SDL_SetRenderTarget(c.renderer(), prev);
-      SDL_SetTextureBlendMode(strip, SDL_BLENDMODE_NONE);
-      if (getenv("BILIRGDS_GLES_LAYERS") || getenv("BILIRGDS_GLES_COMPOSITE"))
-        readTextureLayer(c, strip, sw, contentH, app.glesCardsLayer);
-      stripW = sw;
-      stripH = contentH;
-      stripKey = key;
-    }
-  }
-  return strip;
-}
-
 void drawFeedPage(App& app, const std::vector<Card>& list, int focus, int scroll,
                   const std::string& emptyMsg) {
   Canvas& c = app.canvas;
   const char* tag = app.page == Page::History ? "history" : "favorites";
-  SDL_Texture* strip = feedCardsTexture(app, list, focus, tag);
+  GridWindow win;
+  SDL_Texture* strip = gridStripTexture(app, gFeedStrip, tag, list, focus,
+                                        app.zone == Zone::Grid, scroll, BOTTOM - HOME_TOP, win);
   int stripW = CONTENT_W + 12;
   int stripH = 0;
   if (strip) SDL_QueryTexture(strip, nullptr, nullptr, nullptr, &stripH);
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
   if (strip) {
     int viewH = BOTTOM - HOME_TOP;
-    int srcY = std::clamp(scroll, 0, std::max(0, stripH - 1));
+    int srcY = std::clamp(scroll - win.y0, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
       SDL_Rect src{0, srcY, stripW, h};
@@ -5590,14 +5518,16 @@ static std::string cardDedupKey(const Card& c) {
   return "t:" + c.title + "\x1f" + std::to_string(c.durationSec);
 }
 
+// Append only unseen cards, stopping at maxSize. Returns how many were added;
+// the linear scan here used to make a long feed O(n^2).
 static int appendUnique(std::vector<Card>& dst, const std::vector<Card>& src,
-                        size_t maxCount = static_cast<size_t>(-1)) {
+                        size_t maxSize = static_cast<size_t>(-1)) {
   std::unordered_set<std::string> seen;
   seen.reserve(dst.size() + src.size());
-  for (const auto& d : dst) seen.insert(cardDedupKey(d));
+  for (const auto& c : dst) seen.insert(cardDedupKey(c));
   int added = 0;
   for (const auto& c : src) {
-    if (dst.size() >= maxCount) break;
+    if (dst.size() >= maxSize) break;
     if (seen.insert(cardDedupKey(c)).second) {
       dst.push_back(c);
       ++added;
@@ -5608,6 +5538,10 @@ static int appendUnique(std::vector<Card>& dst, const std::vector<Card>& src,
 
 static void fetchHomePage(App& app, int tab, int page, bool append) {
   if (tab < 0 || tab > 5) return;
+#ifdef BILIRGDS_STRESS
+  // 压测构建（-DBILIRGDS_STRESS）：列表由 BILIRGDS_STRESS_CARDS 注入，不联网
+  if (getenv("BILIRGDS_STRESS_CARDS")) return;
+#endif
   const int gen = ++app.homeGen[tab];
   const double startedAt = fq::nowSeconds();
   if (append) app.feedLoadingMore[tab] = true;
@@ -5629,9 +5563,6 @@ static void fetchHomePage(App& app, int tab, int page, bool append) {
                   out.size(), (fq::nowSeconds() - startedAt) * 1000.0);
       if (!ok) {
         if (append) {
-          // Stop paging after a failed page. Keeping hasMore=true made the
-          // bottom-of-list trigger retry the same failing page every frame,
-          // flooding the API and the log on a flaky network.
           app.feedHasMore[tab] = false;
           app.notify(std::string("加载更多失败：") + err);
           app.dirty = true;
@@ -5687,7 +5618,8 @@ void loadMoreHome(App& app) {
   int tab = app.homeTab;
   if (tab < 0 || tab > 5) return;
   if (app.feedLoadingMore[tab] || app.homeLoading[tab]) return;
-  if (!app.feedHasMore[tab] || app.homeCards[tab].size() >= kMaxHomeCards) return;
+  if (!app.feedHasMore[tab]) return;
+  if (app.homeCards[tab].size() >= kMaxHomeCards) return;
   fq::logInfo("loadMoreHome tab=%d focus=%d n=%zu page=%d", tab, app.gridFocus,
               app.homeCards[tab].size(), app.feedPage[tab]);
   fetchHomePage(app, tab, app.feedPage[tab] + 1, true);
@@ -5717,20 +5649,17 @@ static void fetchSearchPage(App& app, const std::string& q, int page, bool appen
       if (ok) {
         if (append) {
           const int added = appendUnique(app.results, out, kMaxSearchCards);
-          fq::logInfo("search page %d ok n=%zu added=%d total=%zu", page, out.size(), added,
-                      app.results.size());
           app.searchHasMore = out.size() >= 10 && added > 0 &&
                               app.results.size() < kMaxSearchCards;
+          if (app.results.size() >= kMaxSearchCards)
+            app.notify("搜索结果已到上限，换个关键词试试");
         } else {
-          fq::logInfo("search page 1 ok n=%zu", out.size());
           app.results = out;
           app.searchPage = 1;
           app.searchResultFocus = 0;
           app.searchResultScroll = 0;
           app.searchHasMore = out.size() >= 10 && out.size() < kMaxSearchCards;
         }
-        if (app.results.size() >= kMaxSearchCards)
-          app.notify("搜索结果已到上限，换个关键词试试");
         app.searchPage = page;
       } else if (append) {
         app.searchHasMore = false;
@@ -5805,10 +5734,8 @@ void loadSearch(App& app) {
 
 void loadMoreSearch(App& app) {
   if (app.searchLoading || app.searchLoadingMore || !app.searchHasMore) return;
-  if (app.results.size() >= kMaxSearchCards) return;
   if (app.query.empty() || !app.searchDone) return;
-  fq::logInfo("loadMoreSearch q=%s n=%zu page=%d", app.query.c_str(), app.results.size(),
-              app.searchPage);
+  if (app.results.size() >= kMaxSearchCards) return;
   fetchSearchPage(app, app.query, app.searchPage + 1, true);
 }
 
@@ -7607,13 +7534,23 @@ void render(App& app) {
   }
 
   if (getenv("BILIRGDS_GLES_COMPOSITE")) {
-    if (app.page == Page::Home) homeCardsTexture(app);
+    GridWindow warm;
+    if (app.page == Page::Home)
+      gridStripTexture(app, gHomeStrip, "home", app.homeCards[app.homeTab],
+                       app.zone == Zone::Grid ? app.gridFocus : -1, app.zone == Zone::Grid,
+                       app.gridScroll, BOTTOM - HOME_TOP, warm);
     else if (app.page == Page::History)
-      feedCardsTexture(app, app.historyCards, app.histFocus, "history");
+      gridStripTexture(app, gFeedStrip, "history", app.historyCards, app.histFocus,
+                       app.zone == Zone::Grid, app.histScroll, BOTTOM - HOME_TOP, warm);
     else if (app.page == Page::Favorites)
-      feedCardsTexture(app, app.favCards, app.favFocus, "favorites");
+      gridStripTexture(app, gFeedStrip, "favorites", app.favCards, app.favFocus,
+                       app.zone == Zone::Grid, app.favScroll, BOTTOM - HOME_TOP, warm);
     else if (app.page == Page::Search && app.searchDone)
-      searchCardsTexture(app);
+      gridStripTexture(app, gSearchStrip, "search:" + std::to_string(app.searchTab),
+                       searchCardsRef(app),
+                       app.zone == Zone::SearchResults ? app.searchResultFocus : -1,
+                       app.zone == Zone::SearchResults, app.searchResultScroll,
+                       BOTTOM - SEARCH_GRID_TOP, warm);
   }
   const bool glesPage = app.page == Page::Home || app.page == Page::History ||
                         app.page == Page::Favorites ||
@@ -7697,12 +7634,12 @@ void render(App& app) {
                    : app.page == Page::History ? app.histScroll
                    : app.page == Page::Favorites ? app.favScroll
                    : app.gridScroll;
-      if (app.page == Page::Home || app.page == Page::Search)
-        scroll = std::max(0, scroll - app.glesCardsOffset);
       int cy = gridTop - 6 - PANEL;
-      int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
+      // 卡片层现在是"窗口"而不是整列，滚动量要减去窗口原点
+      int layerScroll = std::max(0, scroll - gGridStripY0);
+      int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - layerScroll);
       app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,
-                                 app.glesCardsLayer.w, ch, scroll,
+                                 app.glesCardsLayer.w, ch, layerScroll,
                                  &app.glesOverlayLayer);
     }
     // Player top is owned by libmpv while video is active; never overlay the
