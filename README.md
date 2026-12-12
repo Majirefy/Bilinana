@@ -6,9 +6,9 @@
 它不是 Android 套壳，也不是把单窗口拉成两块屏，而是用 C++17 直接接管 BananaOS 的两块
 DRM/KMS 屏幕。
 
-- **当前正式版：** `1.1.5`
-- **Release：** <https://github.com/Majirefy/Bilinana/releases/tag/v1.1.5>
-- **Store 发布包：** [Bilinana-1.1.5-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.1.5/Bilinana-1.1.5-aarch64.zip)
+- **当前正式版：** `1.1.6`
+- **Release：** <https://github.com/Majirefy/Bilinana/releases/tag/v1.1.6>
+- **Store 发布包：** [Bilinana-1.1.6-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.1.6/Bilinana-1.1.6-aarch64.zip)
 - **分支与版本约定：** [store/README.md](store/README.md)
 - **开发/移植笔记（给后续 Agent）：** [AGENTS.md](AGENTS.md)
 
@@ -140,7 +140,7 @@ Store 包含二进制、assets、字体、CA 证书以及自带的 libmpv/ASS �
 `data/` 和 `cache/` 会在更新时保留。
 
 catalog 条目在 [`store/catalog-entry.json`](store/catalog-entry.json)，发布资产是
-`Bilinana-1.1.5-aarch64.zip`。
+`Bilinana-1.1.6-aarch64.zip`。
 
 目前还需要把 `catalog-entry.json` 合并进 BananaOS 的上游 catalog，Store 里才会出现
 Bilinana 条目；提交分支已经准备好，见 `store/README.md`。

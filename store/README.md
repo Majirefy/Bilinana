@@ -1,6 +1,6 @@
 # Bilinana — BananaOS Store package
 
-This directory is the Store submission and release tooling for **Bilinana 1.1.5**.
+This directory is the Store submission and release tooling for **Bilinana 1.1.6**.
 
 ## Versioning and branches
 
@@ -72,11 +72,11 @@ Then:
 ```sh
 # build the aarch64 binary with your normal BANANA build (see ../BANANAOS.md)
 ./store/package.sh
-./store/validate.sh dist/Bilinana-1.1.5-aarch64.zip
+./store/validate.sh dist/Bilinana-1.1.6-aarch64.zip
 ```
 
-`package.sh` builds `dist/Bilinana-1.1.5-aarch64.zip`. Upload that file to the
-GitHub release tagged `v1.1.5`; the Store then installs/updates from the tag.
+`package.sh` builds `dist/Bilinana-1.1.6-aarch64.zip`. Upload that file to the
+GitHub release tagged `v1.1.6`; the Store then installs/updates from the tag.
 
 ## Submission checklist
 

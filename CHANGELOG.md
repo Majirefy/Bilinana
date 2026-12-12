@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.6 — 2026-12-12
+
+- Home, Search, History and Favorites now share one visible-row window cache
+  (`gridStripTexture`); the GPU layer height is the viewport, not the entire
+  accumulated list.
+- Kept the 600 Home / 900 Search hard caps, hash dedup, and stop-on-failed-page
+  behavior from 1.1.5.
+- GLES layer creation now rejects strips over 4096 px or 24 MB and falls back
+  to the software path instead of duplicating an oversized texture.
+- Verified on device: 900 Search results with paging stopped at the cap, 477
+  Home cards (API stopped at page 28), cards layer 884x1347, RSS ~140 MB, no
+  crash.
+
 ## 1.1.5 — 2026-12-12
 
 - Fixed an OOM crash after repeatedly refreshing Home or loading many Search
