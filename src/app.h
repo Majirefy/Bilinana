@@ -321,6 +321,8 @@ struct App {
 
   int bodyScroll = 0;
   GlesLayer glesTopLayer, glesCardsLayer, glesChromeLayer, glesOverlayLayer;
+  // First canvas pixel of the current cards texture (windowed cache).
+  int glesCardsOffset = 0;
   int commentPage = 1;
   bool commentLoadingMore = false;
   bool commentHasMore = false;

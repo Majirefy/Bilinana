@@ -141,6 +141,11 @@ constexpr int COVER_H = CARD_W * 9 / 16;
 constexpr int LINE_H = 27;
 constexpr int CARD_H = COVER_H + 10 + LINE_H * 2 + 26;
 
+// Hard ceiling for endless "load more": the UI only renders a window, but the
+// vectors and the dedup keys must stay bounded on a 1 GB handheld.
+constexpr size_t kMaxHomeCards = 600;
+constexpr size_t kMaxSearchCards = 900;
+
 constexpr SDL_Color WHITE{255, 255, 255, 255};
 constexpr SDL_Color BLACK{0, 0, 0, 255};
 
@@ -951,23 +956,41 @@ static SDL_Texture* homeCardsTexture(App& app) {
   const auto& list = app.homeCards[app.homeTab];
   if (list.empty()) {
     app.glesCardsLayer = GlesLayer{};
+    app.glesCardsOffset = 0;
     return nullptr;
   }
   static SDL_Texture* strip = nullptr;
   static int stripW = 0, stripH = 0;
   static std::string stripKey;
-  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
-  int contentH = rows * (CARD_H + GAP_Y) + 12;
-  std::string key = std::to_string(app.homeTab) + "|" +
-                    std::to_string(app.zone == Zone::Grid ? app.gridFocus : -1);
-  for (const auto& card : list) {
+  const int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  const int rowPx = CARD_H + GAP_Y;
+  const int viewH = BOTTOM - HOME_TOP;
+  // Render only the visible rows plus a small overscan. The old full-list
+  // texture grew without bound and could allocate hundreds of MB after a few
+  // hundred "load more" pages.
+  int firstRow = std::max(0, app.gridScroll / rowPx - 1);
+  if (firstRow >= rows) firstRow = rows - 1;
+  int lastRow = std::min(rows, (app.gridScroll + viewH) / rowPx + 2);
+  if (lastRow <= firstRow) lastRow = firstRow + 1;
+  const int winY = firstRow * rowPx;
+  const int contentH = (lastRow - firstRow) * rowPx + 12;
+  const int sw = CONTENT_W + 12;
+  const int firstIdx = firstRow * COLS;
+  const int lastIdx = std::min(static_cast<int>(list.size()), lastRow * COLS);
+  const bool focusInWindow = app.zone == Zone::Grid && app.gridFocus >= firstIdx &&
+                             app.gridFocus < lastIdx;
+  std::string key = std::to_string(app.homeTab) + "|" + std::to_string(firstRow) + "|" +
+                    std::to_string(lastRow) + "|" +
+                    std::to_string(focusInWindow ? app.gridFocus : -1);
+  for (int i = firstIdx; i < lastIdx; ++i) {
+    const auto& card = list[i];
     key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
            card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
            "|" + card.face + "|" + card.desc;
     if (!card.cover.empty() &&
         fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
   }
-  int sw = CONTENT_W + 12;
+  app.glesCardsOffset = winY;
   bool rebuild = key != stripKey || !strip || stripW != sw || stripH != contentH;
   if (rebuild) {
     if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
@@ -981,10 +1004,10 @@ static SDL_Texture* homeCardsTexture(App& app) {
       SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
       SDL_RenderClear(c.renderer());
       SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
-      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-        int row = i / COLS, col = i % COLS;
+      for (int i = firstIdx; i < lastIdx; ++i) {
+        int row = i / COLS - firstRow, col = i % COLS;
         int x = 6 + col * (CARD_W + GAP_X);
-        int y = 6 + row * (CARD_H + GAP_Y);
+        int y = 6 + row * rowPx;
         drawCard(app, list[i], x, y, app.zone == Zone::Grid && app.gridFocus == i);
       }
       SDL_SetRenderTarget(c.renderer(), prev);
@@ -999,7 +1022,6 @@ static SDL_Texture* homeCardsTexture(App& app) {
   }
   return strip;
 }
-
 
 void drawHome(App& app) {
   Canvas& c = app.canvas;
@@ -1024,7 +1046,7 @@ void drawHome(App& app) {
   c.setClip(SDL_Rect{RAIL_W, HOME_TOP - 6, W - RAIL_W, BOTTOM - HOME_TOP + 6});
   if (strip) {
     int viewH = BOTTOM - HOME_TOP;
-    int srcY = std::clamp(app.gridScroll, 0, std::max(0, stripH - 1));
+    int srcY = std::clamp(app.gridScroll - app.glesCardsOffset, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
       SDL_Rect src{0, srcY, stripW, h};
@@ -1090,24 +1112,41 @@ static SDL_Texture* searchCardsTexture(App& app) {
   const auto& list = searchCardsRef(app);
   if (list.empty()) {
     app.glesCardsLayer = GlesLayer{};
+    app.glesCardsOffset = 0;
     return nullptr;
   }
   static SDL_Texture* strip = nullptr;
   static int stripW = 0, stripH = 0;
   static std::string stripKey;
-  int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
-  int contentH = rows * (CARD_H + GAP_Y) + 12;
-  int sw = CONTENT_W + 12;
+  const int rows = (static_cast<int>(list.size()) + COLS - 1) / COLS;
+  const int rowPx = CARD_H + GAP_Y;
+  constexpr int kSearchGridTop = PANEL + APPBAR_H + 92 + 50 + 36;
+  const int viewH = BOTTOM - kSearchGridTop;
+  int firstRow = std::max(0, app.searchResultScroll / rowPx - 1);
+  if (firstRow >= rows) firstRow = rows - 1;
+  int lastRow = std::min(rows, (app.searchResultScroll + viewH) / rowPx + 2);
+  if (lastRow <= firstRow) lastRow = firstRow + 1;
+  const int winY = firstRow * rowPx;
+  const int contentH = (lastRow - firstRow) * rowPx + 12;
+  const int sw = CONTENT_W + 12;
+  const int firstIdx = firstRow * COLS;
+  const int lastIdx = std::min(static_cast<int>(list.size()), lastRow * COLS);
+  const bool focusInWindow = app.zone == Zone::SearchResults &&
+                             app.searchResultFocus >= firstIdx &&
+                             app.searchResultFocus < lastIdx;
   std::string key = "search|" + std::to_string(app.searchTab) + "|" +
-                    std::to_string(app.searchResultFocus) + "|" +
+                    std::to_string(firstRow) + "|" + std::to_string(lastRow) + "|" +
+                    std::to_string(focusInWindow ? app.searchResultFocus : -1) + "|" +
                     std::to_string(static_cast<int>(app.zone));
-  for (const auto& card : list) {
+  for (int i = firstIdx; i < lastIdx; ++i) {
+    const auto& card = list[i];
     key += "|" + card.bvid + "|" + card.cover + "|" + card.title + "|" + card.up + "|" +
            card.meta + "|" + std::to_string(card.play) + "|" + std::to_string(card.danmaku) +
            "|" + card.face + "|" + card.desc;
     if (!card.cover.empty() &&
         fileReadable(coverVariantPath(app.paths, card.cover, 480, 270))) key += "|R";
   }
+  app.glesCardsOffset = winY;
   if (key != stripKey || !strip || stripW != sw || stripH != contentH) {
     if (strip) { SDL_DestroyTexture(strip); strip = nullptr; }
     strip = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
@@ -1120,9 +1159,9 @@ static SDL_Texture* searchCardsTexture(App& app) {
       SDL_SetRenderDrawColor(c.renderer(), theme::BG.r, theme::BG.g, theme::BG.b, 255);
       SDL_RenderClear(c.renderer());
       SDL_SetRenderDrawBlendMode(c.renderer(), SDL_BLENDMODE_BLEND);
-      for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-        int row = i / COLS, col = i % COLS;
-        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * (CARD_H + GAP_Y),
+      for (int i = firstIdx; i < lastIdx; ++i) {
+        int row = i / COLS - firstRow, col = i % COLS;
+        drawCard(app, list[i], 6 + col * (CARD_W + GAP_X), 6 + row * rowPx,
                  app.zone == Zone::SearchResults && app.searchResultFocus == i);
       }
       SDL_SetRenderTarget(c.renderer(), prev);
@@ -1186,7 +1225,7 @@ void drawSearch(App& app) {
   c.setClip(SDL_Rect{RAIL_W, gridTop - 6, W - RAIL_W, BOTTOM - gridTop + 6});
   if (strip) {
     int viewH = BOTTOM - gridTop;
-    int srcY = std::clamp(app.searchResultScroll, 0, std::max(0, stripH - 1));
+    int srcY = std::clamp(app.searchResultScroll - app.glesCardsOffset, 0, std::max(0, stripH - 1));
     int h = std::min(viewH, stripH - srcY);
     if (h > 0) {
       SDL_Rect src{0, srcY, stripW, h};
@@ -1205,6 +1244,7 @@ void drawSearch(App& app) {
 static SDL_Texture* feedCardsTexture(App& app, const std::vector<Card>& list, int focus,
                                     const char* tag) {
   Canvas& c = app.canvas;
+  app.glesCardsOffset = 0;
   if (list.empty()) {
     app.glesCardsLayer = GlesLayer{};
     return nullptr;
@@ -5545,15 +5585,25 @@ void initAuth(App& app) {
   });
 }
 
-static void appendUnique(std::vector<Card>& dst, const std::vector<Card>& src) {
+static std::string cardDedupKey(const Card& c) {
+  if (!c.bvid.empty()) return "b:" + c.bvid;
+  return "t:" + c.title + "\x1f" + std::to_string(c.durationSec);
+}
+
+static int appendUnique(std::vector<Card>& dst, const std::vector<Card>& src,
+                        size_t maxCount = static_cast<size_t>(-1)) {
+  std::unordered_set<std::string> seen;
+  seen.reserve(dst.size() + src.size());
+  for (const auto& d : dst) seen.insert(cardDedupKey(d));
+  int added = 0;
   for (const auto& c : src) {
-    bool dup = false;
-    for (const auto& d : dst) {
-      if (!c.bvid.empty() && c.bvid == d.bvid) { dup = true; break; }
-      if (c.bvid.empty() && c.title == d.title && c.durationSec == d.durationSec) { dup = true; break; }
+    if (dst.size() >= maxCount) break;
+    if (seen.insert(cardDedupKey(c)).second) {
+      dst.push_back(c);
+      ++added;
     }
-    if (!dup) dst.push_back(c);
   }
+  return added;
 }
 
 static void fetchHomePage(App& app, int tab, int page, bool append) {
@@ -5579,6 +5629,10 @@ static void fetchHomePage(App& app, int tab, int page, bool append) {
                   out.size(), (fq::nowSeconds() - startedAt) * 1000.0);
       if (!ok) {
         if (append) {
+          // Stop paging after a failed page. Keeping hasMore=true made the
+          // bottom-of-list trigger retry the same failing page every frame,
+          // flooding the API and the log on a flaky network.
+          app.feedHasMore[tab] = false;
           app.notify(std::string("加载更多失败：") + err);
           app.dirty = true;
           return;
@@ -5589,9 +5643,12 @@ static void fetchHomePage(App& app, int tab, int page, bool append) {
         return;
       }
       if (append) {
-        appendUnique(app.homeCards[tab], out);
+        const int added = appendUnique(app.homeCards[tab], out, kMaxHomeCards);
         app.feedPage[tab] = page;
-        app.feedHasMore[tab] = tab != 2 && out.size() >= 10;
+        app.feedHasMore[tab] = tab != 2 && out.size() >= 10 && added > 0 &&
+                              app.homeCards[tab].size() < kMaxHomeCards;
+        if (app.homeCards[tab].size() >= kMaxHomeCards)
+          app.notify("已加载到上限，继续刷新可查看最新内容");
       } else {
         std::string keepBvid;
         if (app.page == Page::Home && app.homeTab == tab &&
@@ -5601,7 +5658,7 @@ static void fetchHomePage(App& app, int tab, int page, bool append) {
         app.homeCards[tab] = out;
         app.homeLoaded[tab] = true;
         app.feedPage[tab] = 1;
-        app.feedHasMore[tab] = tab != 2 && out.size() >= 10;
+        app.feedHasMore[tab] = tab != 2 && out.size() >= 10 && out.size() < kMaxHomeCards;
         if (app.page == Page::Home && app.homeTab == tab && !out.empty()) {
           int idx = -1;
           if (!keepBvid.empty()) {
@@ -5630,7 +5687,7 @@ void loadMoreHome(App& app) {
   int tab = app.homeTab;
   if (tab < 0 || tab > 5) return;
   if (app.feedLoadingMore[tab] || app.homeLoading[tab]) return;
-  if (!app.feedHasMore[tab]) return;
+  if (!app.feedHasMore[tab] || app.homeCards[tab].size() >= kMaxHomeCards) return;
   fq::logInfo("loadMoreHome tab=%d focus=%d n=%zu page=%d", tab, app.gridFocus,
               app.homeCards[tab].size(), app.feedPage[tab]);
   fetchHomePage(app, tab, app.feedPage[tab] + 1, true);
@@ -5658,16 +5715,25 @@ static void fetchSearchPage(App& app, const std::string& q, int page, bool appen
       app.searchError = !ok && !append;
       app.searchErr = err;
       if (ok) {
-        if (append) appendUnique(app.results, out);
-        else {
+        if (append) {
+          const int added = appendUnique(app.results, out, kMaxSearchCards);
+          fq::logInfo("search page %d ok n=%zu added=%d total=%zu", page, out.size(), added,
+                      app.results.size());
+          app.searchHasMore = out.size() >= 10 && added > 0 &&
+                              app.results.size() < kMaxSearchCards;
+        } else {
+          fq::logInfo("search page 1 ok n=%zu", out.size());
           app.results = out;
           app.searchPage = 1;
           app.searchResultFocus = 0;
           app.searchResultScroll = 0;
+          app.searchHasMore = out.size() >= 10 && out.size() < kMaxSearchCards;
         }
+        if (app.results.size() >= kMaxSearchCards)
+          app.notify("搜索结果已到上限，换个关键词试试");
         app.searchPage = page;
-        app.searchHasMore = out.size() >= 10;
       } else if (append) {
+        app.searchHasMore = false;
         app.notify(std::string("搜索更多失败：") + err);
       }
       app.dirty = true;
@@ -5739,7 +5805,10 @@ void loadSearch(App& app) {
 
 void loadMoreSearch(App& app) {
   if (app.searchLoading || app.searchLoadingMore || !app.searchHasMore) return;
+  if (app.results.size() >= kMaxSearchCards) return;
   if (app.query.empty() || !app.searchDone) return;
+  fq::logInfo("loadMoreSearch q=%s n=%zu page=%d", app.query.c_str(), app.results.size(),
+              app.searchPage);
   fetchSearchPage(app, app.query, app.searchPage + 1, true);
 }
 
@@ -7628,6 +7697,8 @@ void render(App& app) {
                    : app.page == Page::History ? app.histScroll
                    : app.page == Page::Favorites ? app.favScroll
                    : app.gridScroll;
+      if (app.page == Page::Home || app.page == Page::Search)
+        scroll = std::max(0, scroll - app.glesCardsOffset);
       int cy = gridTop - 6 - PANEL;
       int ch = std::min(BOTTOM - (cy + PANEL), app.glesCardsLayer.h - scroll);
       app.plat.presentBottomGles(app.glesChromeLayer, app.glesCardsLayer, CONTENT_X - 6, cy,

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.5 — 2026-12-12
+
+- Fixed an OOM crash after repeatedly refreshing Home or loading many Search
+  result pages. The cards strip is now a visible-row window instead of a
+  texture as tall as the entire list, so memory stays flat while scrolling.
+- Home/Search results and dedup keys are hard-capped (600 / 900); reaching the
+  cap shows a short toast and stops automatic paging.
+- A failed append page now stops that feed instead of retrying the same page
+  every frame on a flaky network.
+- Dedup is now hash-based instead of O(n²) when a page is appended.
+- Verified on device: 477 Home cards and 900 Search results, RSS ~120 MB and
+  bounded cards layer; the pre-fix build grew past 250 MB at 226 Home cards.
+
 ## 1.1.4 — 2026-12-09
 
 - Settings/About now reads the installed `VERSION` file instead of a hardcoded 1.0.0 string.
