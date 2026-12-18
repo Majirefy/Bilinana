@@ -1,5 +1,6 @@
 #include "banana_drm.h"
 
+#include <algorithm>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -24,6 +25,14 @@
 #include "gles_layer.h"
 
 namespace duo { int bananaMpvRender(mpv_render_context* rc, int w, int h); }
+
+namespace {
+// The UI canvas is always authored as two logical 1024x768 screens, even on
+// RG DS where the physical panels are 640x480. GL layers and software frames
+// are in this logical space and are scaled onto the detected panel mode.
+constexpr int kLogicalW = 1024;
+constexpr int kLogicalH = 768;
+}  // namespace
 
 static int xioctl(int fd, unsigned long req, void* arg) {
   int r;
@@ -65,7 +74,7 @@ bool BananaDrm::findPanels(int wantW, int wantH) {
     dst->w = cr.mode.hdisplay;
     dst->h = cr.mode.vdisplay;
     if (dst->w != (uint32_t)wantW || dst->h != (uint32_t)wantH) {
-      fq::logWarn("banana drm: DSI-%u mode %ux%u != canvas %dx%d", c.connector_type_id, dst->w, dst->h,
+      fq::logWarn("banana drm: DSI-%u mode %ux%u != expected %dx%d", c.connector_type_id, dst->w, dst->h,
                   wantW, wantH);
     }
     found++;
@@ -323,14 +332,17 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
   glUniform1i(tex, 0);
   glEnableVertexAttribArray(pos);
   glEnableVertexAttribArray(uv);
+  // All layer geometry is in logical 1024x768 screen coordinates; the GL
+  // viewport is the physical panel (640x480 on RG DS), so normalizing by the
+  // logical size scales every layer/position to the panel automatically.
   auto quad = [&](GLuint texture, int dx, int dy, int dw, int dh,
                   float u0, float v0, float u1, float v1) {
     if (dw <= 0 || dh <= 0) return;
     glBindTexture(GL_TEXTURE_2D, texture);
-    float x0 = 2.0f * dx / bottom_.w - 1.0f;
-    float x1 = 2.0f * (dx + dw) / bottom_.w - 1.0f;
-    float y0 = 1.0f - 2.0f * dy / bottom_.h;
-    float y1 = 1.0f - 2.0f * (dy + dh) / bottom_.h;
+    float x0 = 2.0f * dx / kLogicalW - 1.0f;
+    float x1 = 2.0f * (dx + dw) / kLogicalW - 1.0f;
+    float y0 = 1.0f - 2.0f * dy / kLogicalH;
+    float y1 = 1.0f - 2.0f * (dy + dh) / kLogicalH;
     GLfloat verts[] = {
         x0, y0, u0, v0,  x1, y0, u1, v0,  x1, y1, u1, v1,
         x0, y0, u0, v0,  x1, y1, u1, v1,  x0, y1, u0, v1,
@@ -339,11 +351,11 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
     glVertexAttribPointer(uv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), verts + 2);
     glDrawArrays(GL_TRIANGLES, 0, 6);
   };
-  quad(glTex_[0], 0, 0, (int)bottom_.w, (int)bottom_.h, 0, 0, 1, 1);
+  quad(glTex_[0], 0, 0, kLogicalW, kLogicalH, 0, 0, 1, 1);
   if (cards.valid()) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    int maxH = (int)bottom_.h - cardsY;
+    int maxH = kLogicalH - cardsY;
     if (cardsH > maxH) cardsH = maxH;
     if (cardsH > cards.h - scrollY) cardsH = cards.h - scrollY;
     if (cardsH > 0) {
@@ -356,7 +368,7 @@ bool BananaDrm::presentBottomGles(const duo::GlesLayer& chrome, const duo::GlesL
   if (overlay && overlay->valid()) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    quad(glTex_[2], 0, 0, (int)bottom_.w, (int)bottom_.h, 0, 0, 1, 1);
+    quad(glTex_[2], 0, 0, kLogicalW, kLogicalH, 0, 0, 1, 1);
     glDisable(GL_BLEND);
   }
   glDisableVertexAttribArray(pos);
@@ -449,8 +461,9 @@ bool BananaDrm::presentTopGles(const duo::GlesLayer& top, bool wait) {
   glEnableVertexAttribArray(pos);
   glEnableVertexAttribArray(uv);
   glBindTexture(GL_TEXTURE_2D, glTopTex_);
-  // The top cache is W x (PANEL + APPBAR_H); only the panel part is visible.
-  float v1 = (float)top_.h / (float)top.h;
+  // The top cache is W x (PANEL + APPBAR_H); only the logical panel part is
+  // visible (768 rows), then scaled to the physical panel by the viewport.
+  float v1 = (float)kLogicalH / (float)top.h;
   GLfloat verts[] = {
       -1, 1, 0, 0,  1, 1, 1, 0,  1, -1, 1, v1,
       -1, 1, 0, 0,  1, -1, 1, v1,  -1, -1, 0, v1,
@@ -505,14 +518,54 @@ bool BananaDrm::init(int panelW, int panelH) {
 
 bool BananaDrm::presentUI(const void* pixels, int pitch, int w, int h, bool includeTop,
                           bool includeBottom, bool wait) {
-  if (fd_ < 0) return false;
+  if (fd_ < 0 || !pixels || w <= 0 || h <= 0 || (h % 2) != 0) return false;
+  const int logicalH = h / 2;  // logical height of one screen (768)
   auto blit = [&](Panel& p, int y0) {
     int back = p.front ^ 1;
-    int rows = (int)p.h;
-    if (y0 + rows > h) rows = h - y0;
-    for (int y = 0; y < rows; ++y) {
-      const uint8_t* src = (const uint8_t*)pixels + (size_t)(y0 + y) * pitch;
-      memcpy(p.buf[back].map + (size_t)y * p.buf[back].pitch, src, (size_t)p.w * 4);
+    const uint8_t* base = (const uint8_t*)pixels;
+    uint8_t* dst = p.buf[back].map;
+    if ((int)p.w == w && (int)p.h == logicalH) {
+      for (int y = 0; y < (int)p.h; ++y) {
+        const uint8_t* src = base + (size_t)(y0 + y) * pitch;
+        memcpy(dst + (size_t)y * p.buf[back].pitch, src, (size_t)p.w * 4);
+      }
+      return;
+    }
+    // Downscale the logical screen (1024x768) onto the physical panel
+    // (640x480 on RG DS, exactly 5/8). Bilinear sampling keeps text readable.
+    std::vector<int> x0(p.w), x1(p.w);
+    std::vector<float> tx(p.w);
+    for (int x = 0; x < (int)p.w; ++x) {
+      float fx = (x + 0.5f) * (float)w / (float)p.w - 0.5f;
+      if (fx < 0) fx = 0;
+      int i0 = (int)fx;
+      if (i0 >= w - 1) { i0 = w - 1; fx = (float)i0; }
+      x0[x] = i0;
+      x1[x] = std::min(i0 + 1, w - 1);
+      tx[x] = fx - i0;
+    }
+    for (int y = 0; y < (int)p.h; ++y) {
+      float fy = (y + 0.5f) * (float)logicalH / (float)p.h - 0.5f;
+      if (fy < 0) fy = 0;
+      int j0 = (int)fy;
+      if (j0 >= logicalH - 1) { j0 = logicalH - 1; fy = (float)j0; }
+      int j1 = std::min(j0 + 1, logicalH - 1);
+      float wy = fy - j0;
+      const uint8_t* r0 = base + (size_t)(y0 + j0) * pitch;
+      const uint8_t* r1 = base + (size_t)(y0 + j1) * pitch;
+      uint8_t* drow = dst + (size_t)y * p.buf[back].pitch;
+      for (int x = 0; x < (int)p.w; ++x) {
+        float wx = tx[x];
+        const uint8_t* a = r0 + (size_t)x0[x] * 4;
+        const uint8_t* b = r0 + (size_t)x1[x] * 4;
+        const uint8_t* c = r1 + (size_t)x0[x] * 4;
+        const uint8_t* d = r1 + (size_t)x1[x] * 4;
+        float w00 = (1 - wx) * (1 - wy), w10 = wx * (1 - wy);
+        float w01 = (1 - wx) * wy, w11 = wx * wy;
+        uint8_t* o = drow + (size_t)x * 4;
+        for (int k = 0; k < 4; ++k)
+          o[k] = (uint8_t)(a[k] * w00 + b[k] * w10 + c[k] * w01 + d[k] * w11 + 0.5f);
+      }
     }
   };
   if (includeTop) {
@@ -524,7 +577,7 @@ bool BananaDrm::presentUI(const void* pixels, int pitch, int w, int h, bool incl
   }
   if (!includeBottom) return true;
   int bback = bottom_.front ^ 1;
-  blit(bottom_, (int)top_.h);
+  blit(bottom_, logicalH);
   if (!flip(bottom_, bottom_.buf[bback].fb, wait)) return false;
   bottom_.front = bback;
   return true;

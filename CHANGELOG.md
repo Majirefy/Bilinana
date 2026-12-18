@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.7 — 2026-12-18
+
+- RG DS support: panel resolution is read from the active DRM/KMS mode instead
+  of assuming 1024×768. On RG DS (640×480 panels) the 1024×768 logical layout
+  is scaled down for both GLES and software presentation, and touch input is
+  mapped back from the panel's raw axis range to the logical coordinates.
+  RG DS Plus keeps its native 1:1 layout.
+- Player progress bar drag: press and drag the progress bar to scrub with a
+  live preview (time label and knob follow the finger), release to seek mpv
+  to that position. Playback position updates pause while dragging.
+- Fixed the GPU player progress overlay being drawn in 1024×1536 canvas
+  coordinates inside a 1024×768 texture (so it was clipped and invisible on
+  the comments tab). It now uses panel-local coordinates and refreshes per
+  drag event while scrubbing.
+- RG DS adaptation is not yet verified on RG DS hardware; progress drag was
+  verified on RG DS Plus (forward and backward drags, preview held during
+  drag, mpv seek on release).
+
 ## 1.1.6 — 2026-12-12
 
 - Home, Search, History and Favorites now share one visible-row window cache

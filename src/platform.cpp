@@ -107,9 +107,12 @@ struct ModelRule {
   const char* name;
 };
 
+// panelW/panelH are the PHYSICAL panel modes: RG DS Plus is 1024x768, RG DS
+// is 640x480. The UI always draws into the logical 1024x768-per-panel canvas
+// and is scaled to the physical panel when presented.
 const ModelRule kRules[] = {
     {"rgdsplus", 1024, 768, "RG DS Plus"},
-    {"rgds", 1024, 768, "RG DS"},
+    {"rgds", 640, 480, "RG DS"},
     {"rg34xxsp", 720, 480, "RG34XX SP"},
     {"rg34xx", 720, 480, "RG34XX"},
     {"rg35xx", 640, 480, "RG35XX"},
@@ -145,22 +148,25 @@ ScreenInfo detectScreen() {
   if (const char* w = getenv("BILIMUSIC_PANEL_W")) s.panelW = atoi(w);
   if (const char* h = getenv("BILIMUSIC_PANEL_H")) s.panelH = atoi(h);
 
+  // The logical canvas is always 1024x768 per panel (1024x1536 stacked), even
+  // on RG DS where the physical panels are 640x480. The presenters scale the
+  // logical canvas onto the detected panel mode (5/8 on RG DS).
+  s.canvasW = 1024;
+  s.canvasH = 1536;
   // 默认竖版单窗口：1024×1536，画布原样贴上，上屏=上半、下屏=下半。
   // （横版 2048×768 用 BILIMUSIC_WINDOW_HORIZONTAL=1 切回去）
   const char* horiz = getenv("BILIMUSIC_WINDOW_HORIZONTAL");
   const bool horizontal = horiz && horiz[0] == '1';
   if (horizontal) {
-    s.windowW = s.panelW * 2;
-    s.windowH = s.panelH;
+    s.windowW = s.canvasW * 2;
+    s.windowH = s.canvasH / 2;
   } else {
-    s.windowW = s.panelW;
-    s.windowH = s.panelH * 2;
+    s.windowW = s.canvasW;
+    s.windowH = s.canvasH;
   }
   if (const char* ow = getenv("BILIMUSIC_WINDOW_W")) s.windowW = atoi(ow);
   if (const char* oh = getenv("BILIMUSIC_WINDOW_H")) s.windowH = atoi(oh);
   s.portrait = true;
-  s.canvasW = s.panelW;
-  s.canvasH = s.panelH * 2;
   return s;
 }
 
@@ -200,13 +206,14 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
   if (wlActive_) {
     // 掌机的 Weston 把两块屏当两个独立 output，一个窗口只能占一块。
     // 所以开两个顶层窗口，各自全屏到 output #0 / #1，分别显示画布上/下半。
-    if (!wlTop_.init(screen_.panelW, screen_.panelH, appName.c_str(), 0)) {
+    const int lw = screen_.canvasW, lh = screen_.canvasH / 2;
+    if (!wlTop_.init(lw, lh, appName.c_str(), 0)) {
       logWarn("wlTop init failed (%s), headless fallback", wlTop_.error().c_str());
       wlActive_ = false;
     } else {
       const int outs = wlTop_.outputCount();
       logInfo("display: two-surface mode, outputs=%d", outs);
-      if (outs >= 2 && !wlBot_.init(screen_.panelW, screen_.panelH, appName.c_str(), 1)) {
+      if (outs >= 2 && !wlBot_.init(lw, lh, appName.c_str(), 1)) {
         logWarn("wlBot init failed (%s) — only top screen will show", wlBot_.error().c_str());
       }
       // SDL 侧始终按画布尺寸渲染（1024x1536），贴屏时再拆成两半
@@ -221,7 +228,7 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
     logError("SDL_Init failed: %s", SDL_GetError());
     return false;
   }
-  logInfo("video driver=%s model=%s panel=%dx%d canvas=%dx%d%s",
+  logInfo("video driver=%s model=%s panel=%dx%d logical=1024x768 canvas=%dx%d%s",
           SDL_GetCurrentVideoDriver(), screen_.profileName.c_str(), screen_.panelW,
           screen_.panelH, screen_.canvasW, screen_.canvasH, headless_ ? " (headless)" : "");
 
@@ -273,6 +280,12 @@ bool Platform::init(const std::string& appName, const ScreenInfo& screen) {
   if (!headless_ && !drm_.init(screen_.panelW, screen_.panelH)) {
     logError("BananaDrm init failed");
     return false;
+  }
+  if (!headless_ && drm_.panelWidth() > 0 && drm_.panelHeight() > 0) {
+    screen_.panelW = drm_.panelWidth();
+    screen_.panelH = drm_.panelHeight();
+    logInfo("display: panel %dx%d logical 1024x768 (scale %.3f)",
+            screen_.panelW, screen_.panelH, (double)screen_.panelW / 1024.0);
   }
 #endif
 
@@ -354,12 +367,14 @@ void Platform::end() {
   if (screen_.windowW == screen_.canvasW && screen_.windowH == screen_.canvasH) {
     // 竖版窗口：画布与窗口同尺寸，整幅贴上（上屏=上半，下屏=下半）
     SDL_RenderCopy(renderer_, canvas_, nullptr, nullptr);
-  } else if (screen_.windowW == screen_.panelW * 2 && screen_.windowH == screen_.panelH) {
-    // 横版窗口：左=上屏，右=下屏
-    SDL_Rect topSrc{0, 0, screen_.panelW, screen_.panelH};
-    SDL_Rect topDst{0, 0, screen_.panelW, screen_.panelH};
-    SDL_Rect botSrc{0, screen_.panelH, screen_.panelW, screen_.panelH};
-    SDL_Rect botDst{screen_.panelW, 0, screen_.panelW, screen_.panelH};
+  } else if (screen_.windowW == screen_.canvasW * 2 &&
+             screen_.windowH == screen_.canvasH / 2) {
+    // 横版窗口：左=上屏，右=下屏（逻辑 1024x768）
+    const int lw = screen_.canvasW, lh = screen_.canvasH / 2;
+    SDL_Rect topSrc{0, 0, lw, lh};
+    SDL_Rect topDst{0, 0, lw, lh};
+    SDL_Rect botSrc{0, lh, lw, lh};
+    SDL_Rect botDst{lw, 0, lw, lh};
     SDL_RenderCopy(renderer_, canvas_, &topSrc, &topDst);
     SDL_RenderCopy(renderer_, canvas_, &botSrc, &botDst);
   } else {
@@ -394,11 +409,12 @@ void Platform::end() {
     const int pitch = screen_.windowW * 4;
     if (SDL_RenderReadPixels(renderer_, nullptr, SDL_PIXELFORMAT_ARGB8888, wlPixels_.data(),
                              pitch) == 0) {
-      const size_t half = (size_t)screen_.panelW * (size_t)screen_.panelH * 4u;
-      bool okTop = wlTop_.present(wlPixels_.data(), screen_.panelW, screen_.panelH);
+      const int lw = screen_.canvasW, lh = screen_.canvasH / 2;
+      const size_t half = (size_t)lw * (size_t)lh * 4u;
+      bool okTop = wlTop_.present(wlPixels_.data(), lw, lh);
       bool okBot = true;
       if (wlBot_.ok()) {
-        okBot = wlBot_.present(wlPixels_.data() + half, screen_.panelW, screen_.panelH);
+        okBot = wlBot_.present(wlPixels_.data() + half, lw, lh);
       }
       frameDropped_ = !okTop || !okBot;
     } else {
@@ -840,8 +856,11 @@ void Platform::pollEvdev(InputState& in) {
   for (auto& src : evdev_) {
     if (!src.isTouch || !src.seen) continue;
     in.touchAvailable = true;
-    int pw = screen_.panelW > 0 ? screen_.panelW : 1024;
-    int ph = screen_.panelH > 0 ? screen_.panelH : 768;
+    // The UI is always laid out in logical 1024x768 per screen; map the
+    // digitizer's raw ABS range into that space regardless of the physical
+    // panel mode (RG DS 640x480, RG DS Plus 1024x768).
+    int pw = screen_.canvasW > 0 ? screen_.canvasW : 1024;
+    int ph = screen_.canvasH / 2 > 0 ? screen_.canvasH / 2 : 768;
     int spanX = (src.maxX > src.minX) ? (src.maxX - src.minX) : 1;
     int spanY = (src.maxY > src.minY) ? (src.maxY - src.minY) : 1;
     int px = (src.rawX - src.minX) * pw / spanX;

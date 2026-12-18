@@ -3,7 +3,8 @@
 > 这不是用户文档，而是一份**工程踩坑记录**：Bilinana 从 1.0.0 到 1.1.4 的开发、实机适配和
 > GPU 合成器改造中，真正花过时间的问题、错误日志和修法。
 >
-> 基线：Anbernic RG DS Plus / BananaOS 0.6.0 / kernel `7.2.7-banana` / 双 1024×768 DSI 屏。
+> 基线：Anbernic RG DS Plus / BananaOS 0.6.0 / kernel `7.2.7-banana` / 双 1024×768 DSI 屏；
+> RG DS 为双 640×480 屏，逻辑坐标仍按 1024×768 设计，由 DRM/KMS 读到的面板尺寸做缩放。
 > 当前主线：`1.1.4`（`main`）。先读 [`README.md`](README.md) 和 [`BANANAOS.md`](BANANAOS.md)，
 > 再读这份文件；`BANANAOS.md` 里的构建/运行契约仍然有效。
 
@@ -39,7 +40,7 @@ BananaOS 的 `banana-ui` 在菜单阶段持有 DRM master，启动 Port/Store �
 
 ### 1.2 显示拓扑
 
-- `DSI-1` = 下屏，`DSI-2` = 上屏，都是 1024×768。
+- `DSI-1` = 下屏，`DSI-2` = 上屏；RG DS Plus 为 1024×768，RG DS 为 640×480（逻辑布局仍按 1024×768，present 时按面板实际模式缩放）。
 - 应用内没有 Wayland/X 合成器；`BananaDrm` 直接拿两块 CRTC。
 - 下屏 UI 的软件画布是 **1024×1536**（上半屏内容 + 下半屏内容拼在一起），`presentUI()`
   再按行拆到两块 dumb buffer。不要把它当成 1024×768。

@@ -1,6 +1,6 @@
 # Bilinana — BananaOS Store package
 
-This directory is the Store submission and release tooling for **Bilinana 1.1.6**.
+This directory is the Store submission and release tooling for **Bilinana 1.1.7**.
 
 ## Versioning and branches
 
@@ -25,7 +25,7 @@ Version 1.0.0 is frozen; 1.1.0 adds the GPU UI compositor and interaction fixes;
 |---|---|
 | App id | `bilinana` |
 | Tile name | `Bilinana` |
-| Device | `rgds-plus` |
+| Devices | `rgds-plus`, `rgds` |
 | Icon | `store/apps/bilinana/icon.png` (32×32) |
 | Screenshots | `store/apps/bilinana/screen-*.png` (320×240) |
 | Catalog entry | `store/catalog-entry.json` (merge into upstream `catalog.json`) |
@@ -72,11 +72,11 @@ Then:
 ```sh
 # build the aarch64 binary with your normal BANANA build (see ../BANANAOS.md)
 ./store/package.sh
-./store/validate.sh dist/Bilinana-1.1.6-aarch64.zip
+./store/validate.sh dist/Bilinana-1.1.7-aarch64.zip
 ```
 
-`package.sh` builds `dist/Bilinana-1.1.6-aarch64.zip`. Upload that file to the
-GitHub release tagged `v1.1.6`; the Store then installs/updates from the tag.
+`package.sh` builds `dist/Bilinana-1.1.7-aarch64.zip`. Upload that file to the
+GitHub release tagged `v1.1.7`; the Store then installs/updates from the tag.
 
 ## Submission checklist
 
