@@ -260,6 +260,8 @@ struct App {
   double pos = 0;
   double demoPos = 0;  // 截图调试：headless 播放态进度
   double dur = 1122;  // 18:42
+  bool progressDrag = false;       // 正在拖动播放页进度条
+  double progressDragPreview = 0;  // 拖动中的预览进度（秒），松手后才 seek
   int playerFocus = 0;  // 0..4 transport
   int playerSettingRow = 0;  // 0 清晰度 1 倍速 2 弹幕 3 音量
   int rightTab = 0;

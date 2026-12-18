@@ -2780,6 +2780,11 @@ void drawDynamicPage(App& app) {
   }
 }
 
+// 进度条拖动时显示预览位置；松手提交前不改 app.pos（mpv 仍在播原位置）。
+static double displayPos(const App& app) {
+  return app.progressDrag ? app.progressDragPreview : app.pos;
+}
+
 void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) {
   Canvas& c = app.canvas;
   c.rect(SDL_Rect{0, PANEL, W, PANEL}, theme::BG);
@@ -2798,14 +2803,15 @@ void drawPlayer(App& app, bool skipComments = false, bool skipProgress = false) 
       c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
     }
 
-    // 进度
+    // 进度（拖动时显示预览位置，松手后才提交 seek）
     int bx = 24, by = PANEL + 152, bw = 432;
+    const double shown = displayPos(app);
     c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
-    double ratio = app.dur > 0 ? app.pos / app.dur : 0;
+    double ratio = app.dur > 0 ? shown / app.dur : 0;
     ratio = std::max(0.0, std::min(1.0, ratio));
     if (ratio > 0) c.roundRect(SDL_Rect{bx, by, static_cast<int>(bw * ratio), 8}, 4, theme::ACCENT);
-    c.circle(bx + static_cast<int>(bw * ratio), by + 4, 8, WHITE);
-    c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
+    c.circle(bx + static_cast<int>(bw * ratio), by + 4, app.progressDrag ? 11 : 8, WHITE);
+    c.text(fmtTime(shown), bx, by + 16, app.progressDrag ? theme::ACCENT : theme::TEXT_DIM, 16);
     c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
   }
 
@@ -3219,9 +3225,12 @@ static SDL_Texture* playerProgressLayerTexture(App& app) {
   static SDL_Texture* tex = nullptr;
   static std::string key;
   char kb[192];
-  std::snprintf(kb, sizeof kb, "%d|%d|%d|%d|%d|%d|%lld", (int)app.pos, (int)app.dur,
-                app.vid.active() ? 1 : 0, app.showStats ? 1 : 0, (int)app.vid.fps,
-                (int)app.vid.cacheSpeed, (long long)app.vid.drops);
+  const double shown = displayPos(app);
+  // 拖动时按毫秒刷新，让滑块跟手；非拖动时保持每秒一次，避免每帧重建 overlay。
+  const long long shownKey = app.progressDrag ? (long long)(shown * 1000.0) : (long long)shown;
+  std::snprintf(kb, sizeof kb, "%lld|%d|%d|%d|%d|%d|%d|%lld", shownKey, (int)app.dur,
+                app.progressDrag ? 1 : 0, app.vid.active() ? 1 : 0, app.showStats ? 1 : 0,
+                (int)app.vid.fps, (int)app.vid.cacheSpeed, (long long)app.vid.drops);
   std::string nk = kb;
   if (!tex || nk != key) {
     if (!tex) tex = SDL_CreateTexture(c.renderer(), SDL_PIXELFORMAT_ARGB8888,
@@ -3240,15 +3249,15 @@ static SDL_Texture* playerProgressLayerTexture(App& app) {
                  app.vid.fps > 0.5 ? app.vid.fps : app.playInfo.fps,
                  app.vid.cacheSpeed / 1048576.0, app.vid.cacheDur,
                  sourceBitrate(app) / 1000000.0, app.vid.drops);
-        c.textEllipsis(sbuf, 66, PANEL + 122, 390, theme::TEXT_DIM, 13);
+        c.textEllipsis(sbuf, 66, 122, 390, theme::TEXT_DIM, 13);
       }
-      int bx = 24, by = PANEL + 152, bw = 432;
+      int bx = 24, by = 152, bw = 432;
       c.roundRect(SDL_Rect{bx, by, bw, 8}, 4, theme::SURFACE3);
-      double ratio = app.dur > 0 ? app.pos / app.dur : 0;
+      double ratio = app.dur > 0 ? shown / app.dur : 0;
       ratio = std::max(0.0, std::min(1.0, ratio));
       if (ratio > 0) c.roundRect(SDL_Rect{bx, by, (int)(bw * ratio), 8}, 4, theme::ACCENT);
-      c.circle(bx + (int)(bw * ratio), by + 4, 8, WHITE);
-      c.text(fmtTime(app.pos), bx, by + 16, theme::TEXT_DIM, 16);
+      c.circle(bx + (int)(bw * ratio), by + 4, app.progressDrag ? 11 : 8, WHITE);
+      c.text(fmtTime(shown), bx, by + 16, app.progressDrag ? theme::ACCENT : theme::TEXT_DIM, 16);
       c.textRight(fmtTime(app.dur), bx + bw, by + 16, theme::TEXT_DIM, 16);
       SDL_SetRenderTarget(c.renderer(), prev);
       SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
@@ -7033,7 +7042,7 @@ void tick(App& app, double dt) {
       app.vid.showText(st);
     }
     if (app.vid.dur > 0) app.dur = app.vid.dur;
-    if (app.vid.pos >= 0) app.pos = app.vid.pos;
+    if (app.vid.pos >= 0 && !app.progressDrag) app.pos = app.vid.pos;
     if (!app.vid.ended) app.playing = !app.vid.paused;
   }
   // mpv 已退出但 eof 事件已收到（或被 waitpid 回收时补上）：统一做一次收尾。
@@ -7374,6 +7383,50 @@ void handleInput(App& app, InputState& in) {
   if (app.page == Page::Settings && tap(in, Btn::Start)) {
     requestQuit(app);
     return;
+  }
+  // 播放页进度条：按下/拖动只更新预览，松手后才 seek（避免拖动过程反复
+  // 打断解码）；整个手势在 handleTouch 之前拦截，不误触播放页其它控件。
+  if (app.page == Page::Player && !app.showQuality && !app.showKeyboard &&
+      !app.showLogin && !app.showAbout) {
+    constexpr int kBarX = 24, kBarY = PANEL + 152, kBarW = 432;
+    auto hitProgress = [](int x, int y) {
+      return x >= kBarX - 16 && x <= kBarX + kBarW + 16 &&
+             y >= kBarY - 20 && y <= kBarY + 34;
+    };
+    auto progressPosAt = [](const App& a, int x) {
+      double r = static_cast<double>(x - kBarX) / static_cast<double>(kBarW);
+      r = std::clamp(r, 0.0, 1.0);
+      return r * std::max(0.0, a.dur);
+    };
+    auto commitProgressDrag = [&](App& a) {
+      const double target = a.progressDragPreview;
+      fq::logInfo("progress drag: release -> seek %.1fs (was %.1fs, dur %.1fs)",
+                  target, a.pos, a.dur);
+      a.progressDrag = false;
+      a.pos = target;
+      if (a.vid.active()) a.vid.seek(target);
+      a.dirty = true;
+    };
+    if (app.progressDrag) {
+      if (in.touchDown || in.touchReleased) {
+        app.progressDragPreview = progressPosAt(app, in.touchX);
+        app.dirty = true;
+        if (in.touchReleased) commitProgressDrag(app);
+        return;
+      }
+      // 触摸抬起事件丢失时也提交当前预览位置，避免卡在拖动态。
+      commitProgressDrag(app);
+      return;
+    }
+    if (in.touchPressed && app.dur > 0.0 && hitProgress(in.touchX, in.touchY)) {
+      app.progressDrag = true;
+      app.progressDragPreview = progressPosAt(app, in.touchX);
+      fq::logInfo("progress drag: press x=%d -> preview %.1fs (dur %.1fs)",
+                  in.touchX, app.progressDragPreview, app.dur);
+      app.dirty = true;
+      if (in.touchReleased) commitProgressDrag(app);
+      return;
+    }
   }
   // 播放页音量条：按住拖动时连续生效（touchPressed 由单击路径处理）
   if (app.page == Page::Player && in.touchDown && !in.touchPressed &&

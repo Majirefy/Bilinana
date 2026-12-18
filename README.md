@@ -1,14 +1,14 @@
 # Bilinana
 
-**Anbernic RG DS Plus 上基于 BananaOS 的原生双屏哔哩哔哩客户端。**
+**Anbernic RG DS Plus / RG DS 上基于 BananaOS 的原生双屏哔哩哔哩客户端。**
 
 上屏放视频和视频信息，下屏放完整的触屏界面：首页、搜索、历史、收藏、播放控制、评论和设置。
 它不是 Android 套壳，也不是把单窗口拉成两块屏，而是用 C++17 直接接管 BananaOS 的两块
 DRM/KMS 屏幕。
 
-- **当前正式版：** `1.1.6`
-- **Release：** <https://github.com/Majirefy/Bilinana/releases/tag/v1.1.6>
-- **Store 发布包：** [Bilinana-1.1.6-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.1.6/Bilinana-1.1.6-aarch64.zip)
+- **当前正式版：** `1.1.7`
+- **Release：** <https://github.com/Majirefy/Bilinana/releases/tag/v1.1.7>
+- **Store 发布包：** [Bilinana-1.1.7-aarch64.zip](https://github.com/Majirefy/Bilinana/releases/download/v1.1.7/Bilinana-1.1.7-aarch64.zip)
 - **分支与版本约定：** [store/README.md](store/README.md)
 - **开发/移植笔记（给后续 Agent）：** [AGENTS.md](AGENTS.md)
 
@@ -51,7 +51,8 @@ present 10.4–11.0ms
 - 上屏视频继续走 libmpv + EGL/GBM，下屏 UI 走独立 GLES；
 - 视频渲染前显式切回 top EGL context，修复了切评论时上屏闪烁；
 - Player 页面不再把缓存预览层盖到视频上；
-- 默认保留完整的软件 UI 回退路径。
+- 默认保留完整的软件 UI 回退路径；
+- 面板分辨率从 DRM/KMS 读取，RG DS 的 640×480 面板按 1024×768 逻辑布局等比缩放。
 
 ### 触摸和列表交互
 
@@ -92,7 +93,7 @@ present 10.4–11.0ms
 - **历史 / 收藏：** 登录后加载账号列表；从播放页返回时保留焦点和滚动位置。
 - **动态：** 动态内容和对应评论双栏，支持触摸滚动、选中和展开评论。
 - **播放控制台：** 进度、播放/暂停、快退快进、清晰度、倍速、弹幕、音量、简介、
-  评论、分P 和相关推荐。
+  评论、分P 和相关推荐；进度条支持按住拖动预览、松手 seek。
 - **评论：** 真实头像、等级、B 站表情、楼中楼展开/收起、翻页和**加载更多**。
 - **设置：** 账号扫码登录、默认清晰度、直播清晰度、性能角标、弹幕、缓存和关于/致谢。
 - **直播：** 上屏直播画面，下屏两栏实时弹幕。
@@ -140,7 +141,7 @@ Store 包含二进制、assets、字体、CA 证书以及自带的 libmpv/ASS �
 `data/` 和 `cache/` 会在更新时保留。
 
 catalog 条目在 [`store/catalog-entry.json`](store/catalog-entry.json)，发布资产是
-`Bilinana-1.1.6-aarch64.zip`。
+`Bilinana-1.1.7-aarch64.zip`。
 
 目前还需要把 `catalog-entry.json` 合并进 BananaOS 的上游 catalog，Store 里才会出现
 Bilinana 条目；提交分支已经准备好，见 `store/README.md`。
@@ -198,7 +199,7 @@ zig c++ -target aarch64-linux-gnu.2.41 -o build/bili-rg-ds-plus-banana build/obj
 
 ## 已知限制
 
-- 只在 **RG DS Plus / BananaOS 0.6.0** 上完整验证；其他 BananaOS 掌机/固件未做回归。
+- 只在 **RG DS Plus / BananaOS 0.6.0** 上完整验证；RG DS（640×480）适配按 KMS 面板尺寸缩放实现，但尚未在 RG DS 实机验证；其他 BananaOS 掌机/固件未做回归。
 - 当前内核没有硬件视频解码，1080p/4K CPU 软解可能卡顿；720p AVC 最稳。
 - 播放中视频路径仍是主要瓶颈：评论层可以 56fps，但视频解码/呈现时整体帧率会下降。
 - UI GPU 合成稳定在 56fps 左右，距离严格 60fps 还有少量 vblank/调度抖动。

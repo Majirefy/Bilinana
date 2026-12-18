@@ -1,6 +1,6 @@
 # Bilinana on BananaOS
 
-Bilinana 1.1.6 is a native dual-screen Bilibili client for **BananaOS 0.6.0 / RG DS Plus**.
+Bilinana 1.1.7 is a native dual-screen Bilibili client for **BananaOS 0.6.0 / RG DS Plus and RG DS**.
 The Store package is in [`store/`](store/README.md); this file documents the platform build
 and runtime contract.
 
@@ -97,6 +97,7 @@ rebuilt libmpv and app changes.
 ## Verified
 
 - BananaOS 0.6.0, kernel `7.2.7-banana`, RG DS Plus, dual 1024×768 panels.
+- RG DS (dual 640×480 panels): panel sizes are read from DRM/KMS and the 1024×768 logical layers are scaled on present; not yet verified on RG DS hardware.
 - Playback, DASH audio, ASS danmaku, touch lists/comments, volume keys and menu return
   confirmed on hardware.
 - UI scroll frame ~25–30 ms with top preview/app bar/card-strip caches; software UI.

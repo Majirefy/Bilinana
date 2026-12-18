@@ -11,6 +11,9 @@ class BananaDrm {
   bool init(int panelW, int panelH);
   void shutdown();
   bool ok() const { return fd_ >= 0; }
+  // Detected physical panel mode from DRM/KMS (0 before init()).
+  int panelWidth() const { return (int)top_.w; }
+  int panelHeight() const { return (int)top_.h; }
 
   // pixels: whole 1024x1536 canvas (top half then bottom half), XRGB/ARGB 32bpp
   bool presentUI(const void* pixels, int pitch, int w, int h, bool includeTop,
